@@ -1,5 +1,5 @@
--- Catálogo da coleta mais recente de cada ambiente, incluindo inativos e
--- produtos sem dados no Google Trends.
+-- Catálogo da coleta mais recente de cada ambiente, incluindo produtos inativos.
+-- Produtos sem dados no Google Trends aparecem como "Sem dados suficientes".
 CREATE OR REPLACE VIEW vw_tendencias_produtos_atual AS
 WITH ultima AS (
   SELECT env, max(data_coleta) AS data_coleta
