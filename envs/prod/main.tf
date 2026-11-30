@@ -119,6 +119,12 @@ variable "service_replicas" {
   default = null
 }
 
+variable "grafana_replicas" {
+  description = "Ver modules/environment."
+  type        = number
+  default     = null
+}
+
 variable "image_tags" {
   description = "Ver modules/environment e 03."
   type = object({
@@ -327,6 +333,7 @@ module "environment" {
   root_volume_size_gb          = var.root_volume_size_gb
   ami_id                       = var.ami_id
   service_replicas             = var.service_replicas
+  grafana_replicas             = var.grafana_replicas
   login_limits                 = var.login_limits
   image_tags                   = var.image_tags
   dockerhub_namespace          = var.dockerhub_namespace
@@ -423,6 +430,11 @@ output "ssh_private_key" {
 output "alb_dns_name" {
   description = "Nome DNS do ALB (o endereço do sistema)."
   value       = module.environment.alb_dns_name
+}
+
+output "grafana_url" {
+  description = "URL do Grafana no mesmo ALB do sistema."
+  value       = module.environment.grafana_url
 }
 
 output "dataset_function_name" {

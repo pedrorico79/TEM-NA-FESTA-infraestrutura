@@ -1,0 +1,607 @@
+{
+  "__requires": [
+    {
+      "type": "grafana",
+      "id": "grafana",
+      "name": "Grafana",
+      "version": "11.6.11"
+    },
+    {
+      "type": "datasource",
+      "id": "yesoreyeram-infinity-datasource",
+      "name": "Infinity",
+      "version": "4.1.6"
+    }
+  ],
+  "annotations": {
+    "list": []
+  },
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 0,
+  "id": null,
+  "links": [],
+  "liveNow": false,
+  "panels": [
+    {
+      "id": 2,
+      "title": "Última coleta",
+      "type": "stat",
+      "description": "Resultado da execução mais recente: OK ou falha.",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 5,
+        "h": 4
+      },
+      "datasource": {
+        "type": "grafana-athena-datasource",
+        "uid": "tnf-athena"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSQL": "SELECT CASE WHEN status = 'ok' THEN 1 ELSE 0 END AS status_num\nFROM monitoramento_execucoes\nWHERE env = '${env}'\nORDER BY inicio DESC\nLIMIT 1",
+          "format": 1,
+          "connectionArgs": {
+            "region": "__default",
+            "catalog": "__default",
+            "database": "__default"
+          },
+          "datasource": {
+            "type": "grafana-athena-datasource",
+            "uid": "tnf-athena"
+          },
+          "hide": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "FALHOU",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "OK",
+                  "color": "green"
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 3,
+      "title": "Duração (min)",
+      "type": "stat",
+      "description": "Tempo total da execução mais recente.",
+      "gridPos": {
+        "x": 5,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "grafana-athena-datasource",
+        "uid": "tnf-athena"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSQL": "SELECT round(duracao_segundos / 60.0, 1) AS duracao_minutos\nFROM monitoramento_execucoes\nWHERE env = '${env}'\nORDER BY inicio DESC\nLIMIT 1",
+          "format": 1,
+          "connectionArgs": {
+            "region": "__default",
+            "catalog": "__default",
+            "database": "__default"
+          },
+          "datasource": {
+            "type": "grafana-athena-datasource",
+            "uid": "tnf-athena"
+          },
+          "hide": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "m",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
+          },
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 4,
+      "title": "Produtos cadastrados no sistema",
+      "type": "stat",
+      "description": "Total retornado pelo sistema na coleta mais recente.",
+      "gridPos": {
+        "x": 9,
+        "y": 0,
+        "w": 5,
+        "h": 4
+      },
+      "datasource": {
+        "type": "grafana-athena-datasource",
+        "uid": "tnf-athena"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSQL": "SELECT count(*) AS produtos_catalogo\nFROM vw_tendencias_produtos_atual\nWHERE env = '${env}'",
+          "format": 1,
+          "connectionArgs": {
+            "region": "__default",
+            "catalog": "__default",
+            "database": "__default"
+          },
+          "datasource": {
+            "type": "grafana-athena-datasource",
+            "uid": "tnf-athena"
+          },
+          "hide": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 6,
+      "title": "Produtos com dados no Trends",
+      "type": "stat",
+      "description": "Produtos cadastrados com série válida na última coleta.",
+      "gridPos": {
+        "x": 14,
+        "y": 0,
+        "w": 5,
+        "h": 4
+      },
+      "datasource": {
+        "type": "grafana-athena-datasource",
+        "uid": "tnf-athena"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSQL": "SELECT coalesce(sum(CASE WHEN situacao = 'Com dados' THEN 1 ELSE 0 END), 0) AS produtos_com_dados\nFROM vw_tendencias_produtos_atual\nWHERE env = '${env}'",
+          "format": 1,
+          "connectionArgs": {
+            "region": "__default",
+            "catalog": "__default",
+            "database": "__default"
+          },
+          "datasource": {
+            "type": "grafana-athena-datasource",
+            "uid": "tnf-athena"
+          },
+          "hide": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 7,
+      "title": "Ocorrências",
+      "type": "stat",
+      "description": "Total de avisos e bloqueios da última coleta; detalhes abaixo.",
+      "gridPos": {
+        "x": 19,
+        "y": 0,
+        "w": 5,
+        "h": 4
+      },
+      "datasource": {
+        "type": "grafana-athena-datasource",
+        "uid": "tnf-athena"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSQL": "SELECT coalesce(rejeicoes, 0) AS ocorrencias\nFROM monitoramento_execucoes\nWHERE env = '${env}'\nORDER BY inicio DESC\nLIMIT 1",
+          "format": 1,
+          "connectionArgs": {
+            "region": "__default",
+            "catalog": "__default",
+            "database": "__default"
+          },
+          "datasource": {
+            "type": "grafana-athena-datasource",
+            "uid": "tnf-athena"
+          },
+          "hide": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 8,
+      "title": "Duração por coleta",
+      "type": "barchart",
+      "description": "Uma barra para cada execução registrada no período.",
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-athena-datasource",
+        "uid": "tnf-athena"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSQL": "SELECT date_format(from_iso8601_timestamp(inicio), '%d/%m/%Y') AS data_execucao,\n       round(duracao_segundos / 60.0, 1) AS duracao_minutos\nFROM monitoramento_execucoes\nWHERE env = '${env}'\n  AND $__timeFilter(from_iso8601_timestamp(inicio))\nORDER BY from_iso8601_timestamp(inicio)",
+          "format": 1,
+          "connectionArgs": {
+            "region": "__default",
+            "catalog": "__default",
+            "database": "__default"
+          },
+          "datasource": {
+            "type": "grafana-athena-datasource",
+            "uid": "tnf-athena"
+          },
+          "hide": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "m",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
+          },
+          "decimals": 1,
+          "displayName": "Duração (min)",
+          "custom": {
+            "axisLabel": "Duração (minutos)"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "xField": "data_execucao",
+        "showValue": "always",
+        "groupWidth": 0.7,
+        "barWidth": 0.85,
+        "stacking": "none",
+        "legend": {
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "single"
+        }
+      }
+    },
+    {
+      "id": 9,
+      "title": "Ocorrências por causa",
+      "type": "barchart",
+      "description": "Agrupa por causa; avisos em amarelo e erros em vermelho. Códigos HTTP aparecem se registrados.",
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-athena-datasource",
+        "uid": "tnf-athena"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSQL": "WITH eventos AS (\n  SELECT from_iso8601_timestamp(e.\"timestamp\") AS horario,\n         e.env,\n         e.execucao_id,\n         CASE e.nivel\n           WHEN 'INFO' THEN 'Informação'\n           WHEN 'WARNING' THEN 'Aviso'\n           WHEN 'ERROR' THEN 'Erro'\n           ELSE e.nivel\n         END AS gravidade,\n         e.etapa,\n         e.mensagem AS detalhe,\n         'Log' AS origem\n  FROM monitoramento_eventos e\n  WHERE e.env = '${env}'\n    AND $__timeFilter(from_iso8601_timestamp(e.\"timestamp\"))\n    AND NOT EXISTS (\n      SELECT 1\n      FROM tendencias_produtos_rejeicoes r\n      WHERE r.env = e.env\n        AND r.data_ocorrencia = e.\"timestamp\"\n        AND e.mensagem = concat(\n          '[', r.regra, '] ',\n          CASE WHEN r.produto IS NOT NULL AND trim(r.produto) <> ''\n               THEN concat(r.produto, ': ')\n               ELSE ''\n          END,\n          r.motivo\n        )\n    )\n  UNION ALL\n  SELECT from_iso8601_timestamp(r.data_ocorrencia) AS horario,\n         r.env,\n         CAST('—' AS varchar) AS execucao_id,\n         CASE lower(r.severidade)\n           WHEN 'aviso' THEN 'Aviso'\n           ELSE 'Erro'\n         END AS gravidade,\n         r.regra AS etapa,\n         concat(\n           CASE WHEN r.produto IS NOT NULL AND trim(r.produto) <> ''\n                THEN concat(r.produto, ': ')\n                ELSE ''\n           END,\n           r.motivo\n         ) AS detalhe,\n         'Rejeição de dados' AS origem\n  FROM tendencias_produtos_rejeicoes r\n  WHERE r.env = '${env}'\n    AND $__timeFilter(from_iso8601_timestamp(r.data_ocorrencia))\n)\n, classificadas AS (\n  SELECT gravidade,\n         CASE\n           WHEN nullif(regexp_extract(detalhe, '(?i)(?:http|response|status|code)[^0-9]*([1-5][0-9]{2})', 1), '') IS NOT NULL\n             THEN concat('HTTP ', regexp_extract(detalhe, '(?i)(?:http|response|status|code)[^0-9]*([1-5][0-9]{2})', 1))\n           WHEN lower(detalhe) LIKE '%sem dados suficientes no google trends%'\n             THEN 'Sem dados no Trends'\n           WHEN etapa = 'coleta externa' THEN 'Coleta externa'\n           WHEN etapa = 'api_produtos' THEN 'API de produtos'\n           WHEN etapa = 'google_trends' THEN 'Google Trends'\n           ELSE coalesce(nullif(etapa, ''), 'Outros')\n         END AS causa\n  FROM eventos\n  WHERE gravidade IN ('Aviso', 'Erro')\n)\nSELECT causa AS \"Causa\",\n       sum(if(gravidade = 'Aviso', 1, 0)) AS \"Avisos\",\n       sum(if(gravidade = 'Erro', 1, 0)) AS \"Erros\"\nFROM classificadas\nGROUP BY causa\nORDER BY sum(if(gravidade = 'Erro', 1, 0)) DESC,\n         sum(if(gravidade = 'Aviso', 1, 0)) DESC",
+          "format": 1,
+          "connectionArgs": {
+            "region": "__default",
+            "catalog": "__default",
+            "database": "__default"
+          },
+          "datasource": {
+            "type": "grafana-athena-datasource",
+            "uid": "tnf-athena"
+          },
+          "hide": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Avisos"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#F2CC0C"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Erros"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#F2495C"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "orientation": "horizontal",
+        "xField": "Causa",
+        "showValue": "always",
+        "groupWidth": 0.7,
+        "barWidth": 0.85,
+        "stacking": "none",
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 10,
+      "title": "Mensagens da coleta",
+      "type": "table",
+      "description": "Logs e rejeições em ordem recente; avisos mostram produto e motivo.",
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 24,
+        "h": 12
+      },
+      "datasource": {
+        "type": "grafana-athena-datasource",
+        "uid": "tnf-athena"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSQL": "WITH eventos AS (\n  SELECT e.\"timestamp\" AS horario_iso,\n         e.env,\n         e.execucao_id,\n         CASE e.nivel\n           WHEN 'INFO' THEN 'Informação'\n           WHEN 'WARNING' THEN 'Aviso'\n           WHEN 'ERROR' THEN 'Erro'\n           ELSE e.nivel\n         END AS gravidade,\n         e.etapa,\n         e.mensagem AS detalhe,\n         'Log' AS origem\n  FROM monitoramento_eventos e\n  WHERE e.env = '${env}'\n    AND $__timeFilter(from_iso8601_timestamp(e.\"timestamp\"))\n    AND NOT EXISTS (\n      SELECT 1\n      FROM tendencias_produtos_rejeicoes r\n      WHERE r.env = e.env\n        AND r.data_ocorrencia = e.\"timestamp\"\n        AND e.mensagem = concat(\n          '[', r.regra, '] ',\n          CASE WHEN r.produto IS NOT NULL AND trim(r.produto) <> ''\n               THEN concat(r.produto, ': ')\n               ELSE ''\n          END,\n          r.motivo\n        )\n    )\n  UNION ALL\n  SELECT r.data_ocorrencia AS horario_iso,\n         r.env,\n         CAST('—' AS varchar) AS execucao_id,\n         CASE lower(r.severidade)\n           WHEN 'aviso' THEN 'Aviso'\n           ELSE 'Erro'\n         END AS gravidade,\n         r.regra AS etapa,\n         concat(\n           CASE WHEN r.produto IS NOT NULL AND trim(r.produto) <> ''\n                THEN concat(r.produto, ': ')\n                ELSE ''\n           END,\n           r.motivo\n         ) AS detalhe,\n         'Rejeição de dados' AS origem\n  FROM tendencias_produtos_rejeicoes r\n  WHERE r.env = '${env}'\n    AND $__timeFilter(from_iso8601_timestamp(r.data_ocorrencia))\n)\nSELECT replace(substr(horario_iso, 1, 19), 'T', ' ') AS \"Horário (SP)\",\n       execucao_id AS \"Execução\",\n       gravidade AS \"Nível\",\n       etapa AS \"Etapa/regra\",\n       detalhe AS \"Mensagem\",\n       origem AS \"Origem\"\nFROM eventos\nORDER BY \"Horário (SP)\" DESC\nLIMIT 200",
+          "format": 1,
+          "connectionArgs": {
+            "region": "__default",
+            "catalog": "__default",
+            "database": "__default"
+          },
+          "datasource": {
+            "type": "grafana-athena-datasource",
+            "uid": "tnf-athena"
+          },
+          "hide": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      }
+    }
+  ],
+  "refresh": "24h",
+  "schemaVersion": 41,
+  "tags": [
+    "tem-na-festa",
+    "athena",
+    "coleta",
+    "ti"
+  ],
+  "templating": {
+    "list": [
+      {
+        "type": "custom",
+        "name": "env",
+        "label": "Ambiente",
+        "hide": 0,
+        "query": "dev,prod",
+        "skipUrlSync": false,
+        "multi": false,
+        "includeAll": false,
+        "current": {
+          "selected": true,
+          "text": "dev",
+          "value": "dev"
+        },
+        "options": [
+          {
+            "selected": true,
+            "text": "dev",
+            "value": "dev"
+          },
+          {
+            "selected": false,
+            "text": "prod",
+            "value": "prod"
+          }
+        ]
+      }
+    ]
+  },
+  "time": {
+    "from": "now-90d",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "Tem na Festa | Operação da coleta",
+  "uid": "tnf-ti-coletas-demo",
+  "version": 1,
+  "description": "Execuções, duração e ocorrências da coleta semanal do Google Trends."
+}

@@ -1,18 +1,19 @@
 # Dicionário de dados do Tem Na Festa
 
-Este dicionário descreve a coleta ativa de produtos do sistema com Google Trends, as tabelas Glue/Athena do bronze e o banco MySQL. A coleta lê os produtos ativos pela API do backend e envia `produto_nome` como termo de busca; não consulta a planilha externa de aquisição alimentar.
+Este dicionário descreve a coleta de produtos ativos e inativos do sistema com Google Trends, as tabelas Glue/Athena do bronze e o banco MySQL. A coleta lê produtos não deletados pela API do backend e envia `produto_nome` como termo de busca; não consulta a planilha externa de aquisição alimentar.
 
 **Sensibilidade:** *pessoal* é dado pessoal pela LGPD; *segredo* nunca aparece em exemplo nem sai do banco; *interna* é dado do negócio sem identificação de pessoa; *pública* é o índice retornado pelo Google Trends.
 
-## 1. Coleta raw: produtos ativos e Google Trends
+## 1. Coleta raw: catálogo do sistema e Google Trends
 
-A Lambda `tnf-<env>-tendencias` busca os produtos ativos no backend e gera uma carga completa por ambiente e data de coleta. A coleta local gera o mesmo layout sob `arquivos-gerados/datasets/tendencias_produtos/`; na AWS, os arquivos são gravados no bucket bronze.
+A Lambda `tnf-<env>-tendencias` busca produtos ativos e inativos não deletados no backend e gera uma carga completa por ambiente e data de coleta. A coleta local gera o mesmo layout sob `arquivos-gerados/datasets/tendencias_produtos/`; na AWS, os arquivos são gravados no bucket bronze.
 
 ```text
-datasets/tendencias_produtos/{bruto,resumo,serie,rejeicoes}/env={env}/data_coleta=AAAA-MM-DD/
+datasets/tendencias_produtos/{bruto,resumo,serie,catalogo,rejeicoes}/env={env}/data_coleta=AAAA-MM-DD/
+monitoramento/{execucoes,eventos}/env={env}/year=AAAA/month=MM/day=DD/
 ```
 
-O CSV bruto é UTF-8 com BOM, separador `;` e fim de linha `\r\n`. Os JSONL contêm um objeto por linha. O mês de busca é `produto_nome` exatamente como cadastrado no sistema; não há coluna separada `termo_trends`.
+O CSV bruto é UTF-8 com BOM, separador `;` e fim de linha `\r\n`. Os JSONL contêm um objeto por linha. O mês de busca é `produto_nome` exatamente como cadastrado no sistema; não há coluna separada `termo_trends`. Os JSONL de monitoramento armazenam a execução AWS e seus eventos sem credenciais.
 
 ### `tendencias_produtos.bruto`
 
@@ -21,7 +22,7 @@ Uma linha por produto com dados suficientes no Trends. Campos mensais `AAAA-MM` 
 | Papel no projeto | Nome do campo | Tipo | Tamanho | Obrigatório | Domínio e regra de validação | Exemplo | Descrição |
 |---|---|---|---|---|---|---|---|
 | Chave do produto | `produto_id` | inteiro | 10 | sim | ID do produto retornado pela API; não nulo e sem repetição | 12 | Identificador do produto no sistema |
-| Nome e termo de busca | `produto_nome` | texto | 100 | sim | Nome do produto ativo, sem espaços nas pontas; enviado ao Trends sem canonicalização | Bolo de pote | Nome cadastrado no sistema e termo pesquisado |
+| Nome e termo de busca | `produto_nome` | texto | 100 | sim | Nome do produto não deletado, sem espaços nas pontas; enviado ao Trends sem canonicalização | Bolo de pote | Nome cadastrado no sistema e termo pesquisado |
 | Preço cadastrado | `preco_venda` | decimal | 10,2 | não | Numérico quando fornecido; pode ser nulo | 12.50 | Preço informado pela API |
 | Data da coleta | `data_coleta` | data | 10 | sim | `YYYY-MM-DD`, fuso de São Paulo | 2026-11-19 | Data de execução e partição |
 | Popularidade mensal | coluna dinâmica `AAAA-MM` | decimal | 5,2 | não | Índice de 0 a 100; célula vazia se não houver observação no mês | 44.0 | Média mensal do Google Trends |
@@ -34,7 +35,7 @@ Uma linha por produto com dados suficientes no Trends. Campos mensais `AAAA-MM` 
 
 ### `resumo.jsonl`
 
-Uma linha JSON por produto e coleta. Contém os campos fixos do CSV bruto, exceto as 12 colunas mensais. Produtos sem dados suficientes no Trends são registrados como aviso em `rejeicoes.jsonl` e ficam fora do resumo.
+Uma linha JSON por produto e coleta. Contém os campos fixos do CSV bruto, exceto as 12 colunas mensais. Inclui `produto_ativo`, `termo_referencia` e as métricas relativas entre produto e referência. Produtos sem dados suficientes no Trends ficam fora do resumo e são registrados como aviso em `rejeicoes.jsonl`.
 
 ### `serie.jsonl`
 
@@ -43,8 +44,11 @@ Uma linha JSON por produto e mês de referência; até 12 linhas por produto e c
 | Campo | Tipo | Tamanho | Obrigatório | Domínio e regra de validação | Exemplo | Descrição |
 |---|---|---|---|---|---|---|
 | `produto_id` | inteiro | 10 | sim | ID do produto retornado pela API | 12 | Relaciona ao produto do resumo |
+| `produto_ativo` | booleano | — | sim | Status devolvido pelo backend | false | Indica se o produto está ativo no catálogo |
+| `termo_referencia` | texto | 100 | sim | Referência comum dos lotes | Bolo de Chocolate | Termo comparador do Trends |
 | `mes_referencia` | texto | 7 | sim | `YYYY-MM`, em ordem cronológica | 2026-10 | Mês da observação |
 | `popularidade` | decimal ou nulo | 5,2 | não | Índice de 0 a 100; nulo sem observação no mês | 44.0 | Média mensal do Trends |
+| `interesse_relativo_referencia` | decimal ou nulo | 8,2 | não | Índice produto/referência × 100 | 179.77 | Índice comparável entre lotes |
 | `mes_parcial` | booleano | — | sim | `true` no mês corrente; `false` nos anteriores | true | Indica mês incompleto |
 | `data_coleta` | data | 10 | sim | `YYYY-MM-DD`, fuso de São Paulo | 2026-11-19 | Versão da coleta |
 
@@ -54,6 +58,10 @@ Chave lógica da série: `produto_id` + `mes_referencia` + `data_coleta`.
 
 Uma linha JSON por validação ou aviso. Campos: `produto_id` (inteiro ou nulo), `produto` (texto ou nulo), `regra` (texto), `motivo` (texto), `severidade` (`bloqueante` ou `aviso`) e `data_ocorrencia` (timestamp ISO 8601 com fuso de São Paulo). O arquivo vazio indica que não houve rejeições.
 
+### `catalogo.jsonl` e `monitoramento/`
+
+`catalogo.jsonl` preserva todos os produtos não deletados, inclusive inativos e sem dados suficientes no Trends. Campos: `produto_id`, `produto_nome`, `produto_ativo`, `preco_venda` e partição `data_coleta`. Na AWS, `monitoramento/execucoes` guarda uma linha por invocação da Lambda (início/fim, status, duração e contagens); `monitoramento/eventos` guarda nível, etapa, mensagem e timestamp de cada evento. Ambos usam partições `env`, `year`, `month` e `day`.
+
 Tabelas Glue/Athena sobre os objetos do bronze. `env` e `data_coleta` são partições lidas do caminho e expostas pelo catálogo; não se repetem no schema de colunas.
 
 ## 2. Tabelas do Athena (banco `tnf_bronze`)
@@ -62,19 +70,23 @@ Tabelas declaradas no Glue sobre o bronze, com *partition projection* (10, seç�
 
 ### `tnf_bronze.tendencias_produtos_resumo`
 
-Produtos ativos do sistema por coleta; partições `env` e `data_coleta`. Produtos sem dados no Trends ficam nas rejeições como aviso e aparecem como "Sem dados suficientes" na visão `vw_tendencias_produtos_atual`.
+Produtos com dados no Trends por coleta; partições `env` e `data_coleta`. A visão `vw_tendencias_produtos_atual` parte do catálogo completo para incluir inativos e itens sem dados.
 
 | Campo | Tipo | Tamanho | Obrigatório | Domínio e regra de validação | Exemplo real | Descrição | Chave | Sensibilidade |
 |---|---|---|---|---|---|---|---|---|
 | `produto_id` | int | 10 | sim | `produto.id` do banco, único por coleta | 12 | Produto do sistema | PK (com `env` e `data_coleta`); FK → `tem_na_festa.produto.id` | interna |
 | `produto_nome` | string | 100 | sim | `produto.nome`, sem espaços nas pontas | Bolo de pote | Termo pesquisado no Trends | | interna |
+| `produto_ativo` | boolean | 1 | sim | Status devolvido pelo backend | true | Estado do produto no catálogo | | interna |
 | `preco_venda` | double | 10,2 | não | Maior ou igual a zero | 12.5 | Preço cadastrado | | interna |
+| `termo_referencia` | string | 100 | sim | Referência comum dos lotes | Bolo de Chocolate | Termo comparador para os índices relativos | | pública |
 | `popularidade_media` | double | 5,2 | sim | Maior ou igual a zero | 31.4 | Média mensal | | pública |
 | `popularidade_pico` | double | 5,2 | sim | 0 a 100 | 100.0 | Pico mensal | | pública |
 | `mes_pico` | int | 2 | não | 1 a 12 | 12 | Mês do pico | | pública |
 | `fator_sazonalidade` | double | 5,2 | não | Maior que zero; vazio com média zero | 3.18 | Pico ÷ média | | pública |
 | `tipo_feriado_pico` | string | 30 | sim | `Sazonalidade Comercial` | Sazonalidade Comercial | Tipo do evento | | pública |
 | `evento_associado` | string | 60 | não | Calendário comercial da seção 1 | Festas de Fim de Ano / Natal | Evento do mês do pico | | pública |
+| `interesse_relativo_referencia_media` | double | 8,2 | não | Média mensal de produto/referência × 100 | 179.77 | Índice relativo médio entre lotes | | pública |
+| `interesse_relativo_referencia_pico` | double | 8,2 | não | Máximo mensal de produto/referência × 100 | 208.92 | Pico do índice relativo entre lotes | | pública |
 
 ### `tnf_bronze.tendencias_produtos_serie`
 
@@ -83,9 +95,27 @@ Formato longo da base dos produtos; partições `env` e `data_coleta`.
 | Campo | Tipo | Tamanho | Obrigatório | Domínio e regra de validação | Exemplo real | Descrição | Chave | Sensibilidade |
 |---|---|---|---|---|---|---|---|---|
 | `produto_id` | int | 10 | sim | `produto.id` do banco | 12 | Produto do sistema | PK (com `mes_referencia`, `env` e `data_coleta`) | interna |
+| `produto_ativo` | boolean | 1 | sim | Status devolvido pelo backend | false | Estado do produto no catálogo | | interna |
+| `termo_referencia` | string | 100 | sim | Referência comum dos lotes | Bolo de Chocolate | Termo comparador para os índices relativos | | pública |
 | `mes_referencia` | string | 7 | sim | `YYYY-MM`, os últimos 12 meses | 2026-10 | Mês da popularidade | PK | pública |
 | `popularidade` | double | 5,2 | não | 0 a 100; vazio sem dado no mês | 44.0 | Popularidade média do mês | | pública |
+| `interesse_relativo_referencia` | double | 8,2 | não | Índice produto/referência × 100 | 179.77 | Índice relativo comparável entre lotes | | pública |
 | `mes_parcial` | boolean | 1 | sim | `true` só no mês corrente | true | Mês ainda incompleto na coleta | | interna |
+
+### `tnf_bronze.tendencias_produtos_catalogo`
+
+Inventário completo de produtos não deletados, incluindo ativos e inativos; partições `env` e `data_coleta`.
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `produto_id` | int | sim | ID do produto na API |
+| `produto_nome` | string | sim | Nome cadastrado e termo consultado |
+| `produto_ativo` | boolean | sim | Estado do produto no sistema |
+| `preco_venda` | double | não | Preço cadastrado |
+
+### `tnf_bronze.monitoramento_execucoes` e `tnf_bronze.monitoramento_eventos`
+
+As tabelas usam partições `env`, `year`, `month` e `day`. `monitoramento_execucoes` guarda o ID, início/fim, status, duração, contagens da coleta e motivo da falha. `monitoramento_eventos` guarda timestamp, ID da execução, nível, etapa e mensagem dos logs da Lambda.
 
 ### `tnf_bronze.tendencias_produtos_rejeicoes`
 

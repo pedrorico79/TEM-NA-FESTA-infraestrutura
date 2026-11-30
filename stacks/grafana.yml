@@ -1,0 +1,78 @@
+# Stack tnf-grafana: observabilidade e dashboards do projeto, hospedados no
+# último nó app existente. A rede host permite usar as credenciais IMDSv2 do EC2.
+version: "3.8"
+
+services:
+  grafana:
+    image: ${IMAGE_GRAFANA}
+    networks:
+      - host
+    environment:
+      GF_SERVER_ROOT_URL: ${GRAFANA_ROOT_URL}
+      GF_SERVER_SERVE_FROM_SUB_PATH: "true"
+      GF_PLUGINS_PREINSTALL: "grafana-athena-datasource@3.4.2"
+      AWS_REGION: ${AWS_REGION}
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/GRAFANA_ADMIN_PASSWORD
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    secrets:
+      - source: tnf_grafana_admin_password
+        target: GRAFANA_ADMIN_PASSWORD
+    configs:
+      - source: grafana_datasource
+        target: /etc/grafana/provisioning/datasources/athena.yml
+      - source: grafana_dashboard_provider
+        target: /etc/grafana/provisioning/dashboards/tnf.yml
+      - source: grafana_dashboard_ti
+        target: /etc/grafana/provisioning/dashboards/01-ti-coletas.json
+      - source: grafana_dashboard_produtos
+        target: /etc/grafana/provisioning/dashboards/02-produtos-trends.json
+    volumes:
+      - grafana_data:/var/lib/grafana
+    deploy:
+      replicas: ${REPLICAS_GRAFANA}
+      placement:
+        constraints:
+          - node.labels.grafana == true
+        max_replicas_per_node: 1
+      update_config:
+        parallelism: 1
+        order: stop-first
+        failure_action: rollback
+      rollback_config:
+        parallelism: 1
+        order: stop-first
+      restart_policy:
+        condition: any
+        delay: 5s
+      resources:
+        limits:
+          memory: 512M
+        reservations:
+          memory: 128M
+
+volumes:
+  grafana_data:
+
+networks:
+  host:
+    name: host
+    external: true
+
+secrets:
+  tnf_grafana_admin_password:
+    external: true
+
+configs:
+  grafana_datasource:
+    name: "tnf-grafana-datasource-${GRAFANA_CONFIG_REVISION}"
+    file: ./grafana/provisioning/datasources/athena.yml
+  grafana_dashboard_provider:
+    name: "tnf-grafana-dashboard-provider-${GRAFANA_CONFIG_REVISION}"
+    file: ./grafana/provisioning/dashboards/tnf.yml
+  grafana_dashboard_ti:
+    name: "tnf-grafana-dashboard-ti-${GRAFANA_CONFIG_REVISION}"
+    file: ./grafana/dashboards/01-ti-coletas.json
+  grafana_dashboard_produtos:
+    name: "tnf-grafana-dashboard-produtos-${GRAFANA_CONFIG_REVISION}"
+    file: ./grafana/dashboards/02-produtos-trends.json

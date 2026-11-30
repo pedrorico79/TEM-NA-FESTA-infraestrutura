@@ -1,8 +1,6 @@
 # ALB público do ambiente (02, seção 5; 08, seção 3): listener HTTP 80 (sem
-# HTTPS por ora, 01) e target group com todos os nós web na porta 80, que o
-# frontend publica em modo ingress. Pelo routing mesh, qualquer nó web
-# encaminha a conexão ao serviço, então registrar todos basta. A verificação
-# do ALB é GET / esperando 200 (06, seção 6.1).
+# HTTPS por ora, 01), target group web para o frontend e regra de caminho para
+# o Grafana no último nó app, onde ele usa a rede host para acessar IMDSv2.
 
 resource "aws_lb" "this" {
   name               = "${var.name_prefix}-alb"
@@ -45,6 +43,34 @@ resource "aws_lb_target_group_attachment" "web" {
   port             = 80
 }
 
+resource "aws_lb_target_group" "grafana" {
+  name                 = "${var.name_prefix}-grafana"
+  port                 = 3000
+  protocol             = "HTTP"
+  target_type          = "instance"
+  vpc_id               = var.vpc_id
+  deregistration_delay = 30
+
+  health_check {
+    path                = "/grafana/api/health"
+    matcher             = "200"
+    interval            = 15
+    timeout             = 5
+    healthy_threshold   = 2
+    unhealthy_threshold = 3
+  }
+
+  tags = { Name = "${var.name_prefix}-grafana" }
+}
+
+resource "aws_lb_target_group_attachment" "grafana" {
+  count = var.grafana_enabled ? 1 : 0
+
+  target_group_arn = aws_lb_target_group.grafana.arn
+  target_id        = var.grafana_instance_id
+  port             = 3000
+}
+
 resource "aws_lb_listener" "http" {
   load_balancer_arn = aws_lb.this.arn
   port              = 80
@@ -53,5 +79,21 @@ resource "aws_lb_listener" "http" {
   default_action {
     type             = "forward"
     target_group_arn = aws_lb_target_group.web.arn
+  }
+}
+
+resource "aws_lb_listener_rule" "grafana" {
+  listener_arn = aws_lb_listener.http.arn
+  priority     = 10
+
+  condition {
+    path_pattern {
+      values = ["/grafana*"]
+    }
+  }
+
+  action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.grafana.arn
   }
 }

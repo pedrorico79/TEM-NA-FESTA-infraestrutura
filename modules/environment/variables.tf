@@ -253,6 +253,18 @@ variable "service_replicas" {
   }
 }
 
+variable "grafana_replicas" {
+  description = "Réplicas do Grafana no Swarm existente: 0 desliga e 1 mantém uma instância com volume local."
+  type        = number
+  default     = 1
+  nullable    = false
+
+  validation {
+    condition     = contains([0, 1], var.grafana_replicas)
+    error_message = "grafana_replicas só pode ser 0 ou 1: o Grafana usa SQLite e volume local, então não deve ter réplicas concorrentes."
+  }
+}
+
 variable "image_tags" {
   description = "Etiquetas das imagens na primeira subida do ambiente (dev, prod ou sha-<7>)."
   type = object({

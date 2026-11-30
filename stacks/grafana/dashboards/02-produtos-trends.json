@@ -1,0 +1,609 @@
+{
+  "__requires": [
+    {
+      "type": "grafana",
+      "id": "grafana",
+      "name": "Grafana",
+      "version": "11.6.11"
+    },
+    {
+      "type": "datasource",
+      "id": "yesoreyeram-infinity-datasource",
+      "name": "Infinity",
+      "version": "4.1.6"
+    }
+  ],
+  "annotations": {
+    "list": []
+  },
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 0,
+  "id": null,
+  "links": [],
+  "liveNow": false,
+  "panels": [
+    {
+      "id": 2,
+      "title": "Produtos no catálogo",
+      "type": "stat",
+      "description": "Total ativo e inativo na coleta mais recente.",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "grafana-athena-datasource",
+        "uid": "tnf-athena"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSQL": "SELECT count(*) AS produtos_catalogo\nFROM vw_tendencias_produtos_atual\nWHERE env = '${env}'",
+          "format": 1,
+          "connectionArgs": {
+            "region": "__default",
+            "catalog": "__default",
+            "database": "__default"
+          },
+          "datasource": {
+            "type": "grafana-athena-datasource",
+            "uid": "tnf-athena"
+          },
+          "hide": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 3,
+      "title": "Produtos inativos",
+      "type": "stat",
+      "description": "Itens marcados como inativos no sistema.",
+      "gridPos": {
+        "x": 6,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "grafana-athena-datasource",
+        "uid": "tnf-athena"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSQL": "SELECT coalesce(sum(CASE WHEN NOT produto_ativo THEN 1 ELSE 0 END), 0) AS produtos_inativos\nFROM vw_tendencias_produtos_atual\nWHERE env = '${env}'",
+          "format": 1,
+          "connectionArgs": {
+            "region": "__default",
+            "catalog": "__default",
+            "database": "__default"
+          },
+          "datasource": {
+            "type": "grafana-athena-datasource",
+            "uid": "tnf-athena"
+          },
+          "hide": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 4,
+      "title": "Com dados no Trends",
+      "type": "stat",
+      "description": "Produtos com série válida na última coleta.",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "grafana-athena-datasource",
+        "uid": "tnf-athena"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSQL": "SELECT coalesce(sum(CASE WHEN situacao = 'Com dados' THEN 1 ELSE 0 END), 0) AS produtos_com_dados\nFROM vw_tendencias_produtos_atual\nWHERE env = '${env}'",
+          "format": 1,
+          "connectionArgs": {
+            "region": "__default",
+            "catalog": "__default",
+            "database": "__default"
+          },
+          "datasource": {
+            "type": "grafana-athena-datasource",
+            "uid": "tnf-athena"
+          },
+          "hide": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 5,
+      "title": "Inativos em alta",
+      "type": "stat",
+      "description": "Aumento nos 3 meses completos mais recentes frente aos 3 anteriores.",
+      "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "grafana-athena-datasource",
+        "uid": "tnf-athena"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSQL": "WITH ultima AS (\n  SELECT env, max(data_coleta) AS data_coleta\n  FROM tendencias_produtos_serie\n  WHERE env = '${env}'\n  GROUP BY env\n), serie AS (\n  SELECT s.produto_id,\n         date_parse(concat(s.mes_referencia, '-01'), '%Y-%m-%d') AS mes,\n         s.interesse_relativo_referencia AS indice\n  FROM tendencias_produtos_serie s\n  JOIN ultima u ON s.env = u.env AND s.data_coleta = u.data_coleta\n  WHERE s.env = '${env}' AND s.mes_parcial = false\n), referencia AS (\n  SELECT max(mes) AS ultimo_mes\n  FROM serie\n), variacao AS (\n  SELECT s.produto_id,\n         avg(if(s.mes > date_add('month', -3, r.ultimo_mes), s.indice, NULL)) AS recente_3m,\n         avg(if(s.mes > date_add('month', -6, r.ultimo_mes)\n                AND s.mes <= date_add('month', -3, r.ultimo_mes), s.indice, NULL)) AS anterior_3m,\n         sum(if(s.mes > date_add('month', -3, r.ultimo_mes), 1, 0)) AS meses_recentes,\n         sum(if(s.mes > date_add('month', -6, r.ultimo_mes)\n                AND s.mes <= date_add('month', -3, r.ultimo_mes), 1, 0)) AS meses_anteriores\n  FROM serie s\n  CROSS JOIN referencia r\n  GROUP BY s.produto_id\n)\nSELECT count(*) AS inativos_com_aumento\nFROM variacao v\nJOIN vw_tendencias_produtos_atual p\n  ON p.env = '${env}' AND p.produto_id = v.produto_id\nWHERE NOT p.produto_ativo\n  AND v.meses_recentes = 3\n  AND v.meses_anteriores = 3\n  AND v.recente_3m > v.anterior_3m",
+          "format": 1,
+          "connectionArgs": {
+            "region": "__default",
+            "catalog": "__default",
+            "database": "__default"
+          },
+          "datasource": {
+            "type": "grafana-athena-datasource",
+            "uid": "tnf-athena"
+          },
+          "hide": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 8,
+      "title": "Produtos inativos com aumento",
+      "type": "table",
+      "description": "Médias de 3 meses completos; diferença = recente menos anterior, em pontos do índice.",
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 24,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-athena-datasource",
+        "uid": "tnf-athena"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSQL": "WITH ultima AS (\n  SELECT env, max(data_coleta) AS data_coleta\n  FROM tendencias_produtos_serie\n  WHERE env = '${env}'\n  GROUP BY env\n), serie AS (\n  SELECT s.produto_id,\n         date_parse(concat(s.mes_referencia, '-01'), '%Y-%m-%d') AS mes,\n         s.interesse_relativo_referencia AS indice\n  FROM tendencias_produtos_serie s\n  JOIN ultima u ON s.env = u.env AND s.data_coleta = u.data_coleta\n  WHERE s.env = '${env}' AND s.mes_parcial = false\n), referencia AS (\n  SELECT max(mes) AS ultimo_mes\n  FROM serie\n), variacao AS (\n  SELECT s.produto_id,\n         avg(if(s.mes > date_add('month', -3, r.ultimo_mes), s.indice, NULL)) AS recente_3m,\n         avg(if(s.mes > date_add('month', -6, r.ultimo_mes)\n                AND s.mes <= date_add('month', -3, r.ultimo_mes), s.indice, NULL)) AS anterior_3m,\n         sum(if(s.mes > date_add('month', -3, r.ultimo_mes), 1, 0)) AS meses_recentes,\n         sum(if(s.mes > date_add('month', -6, r.ultimo_mes)\n                AND s.mes <= date_add('month', -3, r.ultimo_mes), 1, 0)) AS meses_anteriores\n  FROM serie s\n  CROSS JOIN referencia r\n  GROUP BY s.produto_id\n)\nSELECT p.produto_id AS \"ID\",\n       p.produto_nome AS \"Produto\",\n       p.preco_venda AS \"Preço atual\",\n       round(v.anterior_3m, 1) AS \"Média anterior (%)\",\n       round(v.recente_3m, 1) AS \"Média recente (%)\",\n       round(v.recente_3m - v.anterior_3m, 1) AS \"Diferença (pontos)\",\n       p.evento_associado AS \"Evento associado\"\nFROM variacao v\nJOIN vw_tendencias_produtos_atual p\n  ON p.env = '${env}' AND p.produto_id = v.produto_id\nWHERE NOT p.produto_ativo\n  AND v.meses_recentes = 3\n  AND v.meses_anteriores = 3\n  AND v.recente_3m > v.anterior_3m\nORDER BY v.recente_3m - v.anterior_3m DESC, v.recente_3m DESC",
+          "format": 1,
+          "connectionArgs": {
+            "region": "__default",
+            "catalog": "__default",
+            "database": "__default"
+          },
+          "datasource": {
+            "type": "grafana-athena-datasource",
+            "uid": "tnf-athena"
+          },
+          "hide": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Preço atual"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "currencyBRL"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Média anterior (%)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Média recente (%)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      }
+    },
+    {
+      "id": 6,
+      "title": "Top 10 por interesse médio",
+      "type": "barchart",
+      "description": "Índice frente ao termo de referência: 100% equivale à referência, não a buscas.",
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 12,
+        "h": 10
+      },
+      "datasource": {
+        "type": "grafana-athena-datasource",
+        "uid": "tnf-athena"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSQL": "SELECT produto_nome AS \"Produto\",\n       round(interesse_relativo_referencia_media, 1) AS \"Interesse médio (%)\"\nFROM vw_tendencias_produtos_atual\nWHERE env = '${env}'\n  AND situacao = 'Com dados'\nORDER BY interesse_relativo_referencia_media DESC\nLIMIT 10",
+          "format": 1,
+          "connectionArgs": {
+            "region": "__default",
+            "catalog": "__default",
+            "database": "__default"
+          },
+          "datasource": {
+            "type": "grafana-athena-datasource",
+            "uid": "tnf-athena"
+          },
+          "hide": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "decimals": 1,
+          "displayName": "Interesse médio (%)"
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "xField": "Produto",
+        "showValue": "always",
+        "groupWidth": 0.7,
+        "barWidth": 0.85,
+        "stacking": "none",
+        "legend": {
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "single"
+        }
+      }
+    },
+    {
+      "id": 7,
+      "title": "Evolução do interesse",
+      "type": "timeseries",
+      "description": "5 ativos líderes e até 5 inativos em alta; índice relativo à referência.",
+      "gridPos": {
+        "x": 12,
+        "y": 12,
+        "w": 12,
+        "h": 10
+      },
+      "datasource": {
+        "type": "grafana-athena-datasource",
+        "uid": "tnf-athena"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSQL": "WITH ultima AS (\n  SELECT env, max(data_coleta) AS data_coleta\n  FROM tendencias_produtos_serie\n  WHERE env = '${env}'\n  GROUP BY env\n), serie AS (\n  SELECT s.produto_id,\n         date_parse(concat(s.mes_referencia, '-01'), '%Y-%m-%d') AS mes,\n         s.interesse_relativo_referencia AS indice\n  FROM tendencias_produtos_serie s\n  JOIN ultima u ON s.env = u.env AND s.data_coleta = u.data_coleta\n  WHERE s.env = '${env}' AND s.mes_parcial = false\n), referencia AS (\n  SELECT max(mes) AS ultimo_mes\n  FROM serie\n), variacao AS (\n  SELECT s.produto_id,\n         avg(if(s.mes > date_add('month', -3, r.ultimo_mes), s.indice, NULL)) AS recente_3m,\n         avg(if(s.mes > date_add('month', -6, r.ultimo_mes)\n                AND s.mes <= date_add('month', -3, r.ultimo_mes), s.indice, NULL)) AS anterior_3m,\n         sum(if(s.mes > date_add('month', -3, r.ultimo_mes), 1, 0)) AS meses_recentes,\n         sum(if(s.mes > date_add('month', -6, r.ultimo_mes)\n                AND s.mes <= date_add('month', -3, r.ultimo_mes), 1, 0)) AS meses_anteriores\n  FROM serie s\n  CROSS JOIN referencia r\n  GROUP BY s.produto_id\n), destaques AS (\n  SELECT p.produto_id,\n         p.produto_nome,\n         p.produto_ativo,\n         row_number() OVER (\n           PARTITION BY p.produto_ativo\n           ORDER BY CASE\n             WHEN p.produto_ativo THEN p.interesse_relativo_referencia_media\n             WHEN v.meses_recentes = 3 AND v.meses_anteriores = 3\n                  AND v.recente_3m > v.anterior_3m\n               THEN v.recente_3m - v.anterior_3m\n             ELSE NULL\n           END DESC NULLS LAST\n         ) AS ranking,\n         v.recente_3m,\n         v.anterior_3m,\n         v.meses_recentes,\n         v.meses_anteriores\n  FROM vw_tendencias_produtos_atual p\n  LEFT JOIN variacao v ON p.produto_id = v.produto_id\n  WHERE p.env = '${env}' AND p.situacao = 'Com dados'\n)\nSELECT date_parse(concat(s.mes_referencia, '-01'), '%Y-%m-%d') AS time,\n       concat(d.produto_nome, if(d.produto_ativo, ' (ativo)', ' (inativo)')) AS metric,\n       s.interesse_relativo_referencia AS value\nFROM tendencias_produtos_serie s\nJOIN ultima u ON s.env = u.env AND s.data_coleta = u.data_coleta\nJOIN destaques d ON s.produto_id = d.produto_id\nWHERE s.env = '${env}'\n  AND s.mes_parcial = false\n  AND d.ranking <= 5\n  AND (d.produto_ativo OR (\n       d.meses_recentes = 3\n       AND d.meses_anteriores = 3\n       AND d.recente_3m > d.anterior_3m\n  ))\nORDER BY time",
+          "format": 0,
+          "connectionArgs": {
+            "region": "__default",
+            "catalog": "__default",
+            "database": "__default"
+          },
+          "datasource": {
+            "type": "grafana-athena-datasource",
+            "uid": "tnf-athena"
+          },
+          "hide": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "decimals": 1,
+          "custom": {
+            "axisLabel": "Interesse (% da referência)"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 9,
+      "title": "Todos os produtos e dados do Trends",
+      "type": "table",
+      "description": "Inclui ativos, inativos e sem dados; índices comparados ao termo de referência.",
+      "gridPos": {
+        "x": 0,
+        "y": 22,
+        "w": 24,
+        "h": 12
+      },
+      "datasource": {
+        "type": "grafana-athena-datasource",
+        "uid": "tnf-athena"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSQL": "SELECT produto_id AS \"ID\",\n       produto_nome AS \"Produto\",\n       if(produto_ativo, 'Ativo', 'Inativo') AS \"Status no sistema\",\n       situacao AS \"Dados no Google Trends\",\n       preco_venda AS \"Preço atual\",\n       termo_referencia AS \"Termo de comparação\",\n       round(interesse_relativo_referencia_media, 1) AS \"Interesse médio (%)\",\n       round(interesse_relativo_referencia_pico, 1) AS \"Pico relativo (%)\",\n       CASE mes_pico\n         WHEN 1 THEN 'Janeiro'\n         WHEN 2 THEN 'Fevereiro'\n         WHEN 3 THEN 'Março'\n         WHEN 4 THEN 'Abril'\n         WHEN 5 THEN 'Maio'\n         WHEN 6 THEN 'Junho'\n         WHEN 7 THEN 'Julho'\n         WHEN 8 THEN 'Agosto'\n         WHEN 9 THEN 'Setembro'\n         WHEN 10 THEN 'Outubro'\n         WHEN 11 THEN 'Novembro'\n         WHEN 12 THEN 'Dezembro'\n         ELSE NULL\n       END AS \"Mês do pico sazonal\",\n       evento_associado AS \"Evento associado\",\n       data_coleta AS \"Última coleta\"\nFROM vw_tendencias_produtos_atual\nWHERE env = '${env}'\nORDER BY produto_ativo DESC, interesse_relativo_referencia_media DESC NULLS LAST",
+          "format": 1,
+          "connectionArgs": {
+            "region": "__default",
+            "catalog": "__default",
+            "database": "__default"
+          },
+          "datasource": {
+            "type": "grafana-athena-datasource",
+            "uid": "tnf-athena"
+          },
+          "hide": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Preço atual"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "currencyBRL"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Interesse médio (%)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Pico relativo (%)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      }
+    }
+  ],
+  "refresh": "24h",
+  "schemaVersion": 41,
+  "tags": [
+    "tem-na-festa",
+    "athena",
+    "google-trends",
+    "produtos"
+  ],
+  "templating": {
+    "list": [
+      {
+        "type": "custom",
+        "name": "env",
+        "label": "Ambiente",
+        "hide": 0,
+        "query": "dev,prod",
+        "skipUrlSync": false,
+        "multi": false,
+        "includeAll": false,
+        "current": {
+          "selected": true,
+          "text": "dev",
+          "value": "dev"
+        },
+        "options": [
+          {
+            "selected": true,
+            "text": "dev",
+            "value": "dev"
+          },
+          {
+            "selected": false,
+            "text": "prod",
+            "value": "prod"
+          }
+        ]
+      }
+    ]
+  },
+  "time": {
+    "from": "now-1y",
+    "to": "now"
+  },
+  "timepicker": {
+    "hidden": true
+  },
+  "timezone": "browser",
+  "title": "Tem na Festa | Produtos e Trends",
+  "uid": "tnf-produtos-trends-demo",
+  "version": 1,
+  "description": "Catálogo do sistema e interesse relativo no Google Trends."
+}
