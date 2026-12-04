@@ -37,6 +37,14 @@ O deploy é feito no GitHub, no repositório da aplicação (frontend, backend o
 - **Voltar atrás:** rode o Deploy de novo com `reuse_tag=sha-<anterior>`. O resumo de cada execução mostra o `sha-` anterior.
 - Se a versão nova não ficar saudável, o Swarm reverte sozinho e o `infra status` mostra o serviço como `failed_tag`, com o commit e o que fazer. A correção é sempre um novo deploy, com a branch corrigida ou com `reuse_tag`.
 
+### Cache das KPIs
+
+Cada ambiente roda um Redis na stack `tnf-app`. O backend usa `redis:6379` pela rede privada do Swarm. O Terraform gera a senha e o convergente a entrega como Docker Secret. O cache das KPIs tem TTL de 30 segundos.
+
+Em `dev`, rode `./infra up dev` e confirme que o Redis está `1/1` em `./infra status dev` antes de publicar o backend com cache. Consulte as KPIs duas vezes dentro do TTL e altere um pedido ou pagamento para verificar a invalidação.
+
+Em ambientes já ativos, após o Terraform publicar os artefatos, atualize `/usr/local/sbin/tnf-converge` em cada manager com a versão de `node/converge.sh` do bucket de artefatos.
+
 ### Mensageria e o token da Whapi
 
 A mensageria está ligada nos dois ambientes (`service_replicas.messaging = 1`). Ela precisa do token da Whapi, que fica só na sua máquina:

@@ -9,6 +9,7 @@ locals {
     db_admin_password = 32
     db_password       = 32
     rabbitmq_password = 32
+    redis_password    = 32
     messaging_api_key = 48
     jwt_secret        = 64
     # Usuário tnf_notificacao do banco do microsserviço (E8).

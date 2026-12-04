@@ -71,6 +71,16 @@ run "T12_padroes_de_dev" {
   }
 
   assert {
+    condition     = output.stack_env.CACHE_NAMESPACE == "tnf:dev" && output.stack_env.CACHE_TTL_SECONDS == "30"
+    error_message = "O cache de dev deve usar o namespace tnf:dev e TTL de 30 segundos"
+  }
+
+  assert {
+    condition     = !contains(keys(output.stack_env), "REDIS_PASSWORD")
+    error_message = "A senha do Redis deve chegar por Docker Secret, fora do stack.env"
+  }
+
+  assert {
     condition     = output.name_prefix == "tem-na-festa-dev"
     error_message = "o prefixo deve ser <project_name>-<env>"
   }
@@ -198,5 +208,10 @@ run "T12_topologia_de_prod" {
   assert {
     condition     = output.stack_env.MANAGER_COUNT == "3" && output.stack_env.REPLICAS_BACKEND == "2"
     error_message = "MANAGER_COUNT e réplicas de prod"
+  }
+
+  assert {
+    condition     = output.stack_env.CACHE_NAMESPACE == "tnf:prod" && output.stack_env.CACHE_TTL_SECONDS == "30"
+    error_message = "As duas réplicas de prod devem compartilhar o namespace tnf:prod e TTL de 30 segundos"
   }
 }
