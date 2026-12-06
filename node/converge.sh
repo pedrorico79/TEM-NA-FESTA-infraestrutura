@@ -118,6 +118,10 @@ apply_labels() {
       if [[ "$tier" == app && "$n" == 1 ]]; then
         docker node update --label-add rabbitmq=true --label-add messaging=true "$host" >/dev/null
       fi
+      if [[ "$tier" == app && "$n" == "$(envval GRAFANA_NODE_INDEX "$WORK/stack.env")" ]] &&
+        (($(envval REPLICAS_GRAFANA "$WORK/stack.env") > 0)); then
+        docker node update --label-add grafana=true "$host" >/dev/null
+      fi
     else
       UNLABELED="$UNLABELED $host"
     fi
@@ -160,9 +164,9 @@ ensure_secrets() {
 MANIFEST_ACCEPT="application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.docker.distribution.manifest.v2+json"
 
 # Serviço do converge.json => nome no Swarm e chave do stack.env.
-declare -A SWARM_NAME=([frontend]=tnf-web_frontend [backend]=tnf-app_backend-som [messaging]=tnf-app_messaging)
-declare -A ENV_KEY=([frontend]=FRONTEND [backend]=BACKEND [messaging]=MESSAGING)
-APP_SERVICES="frontend backend messaging"
+declare -A SWARM_NAME=([frontend]=tnf-web_frontend [backend]=tnf-app_backend-som [messaging]=tnf-app_messaging [grafana]=tnf-grafana_grafana)
+declare -A ENV_KEY=([frontend]=FRONTEND [backend]=BACKEND [messaging]=MESSAGING [grafana]=GRAFANA)
+APP_SERVICES="frontend backend messaging grafana"
 
 registry_token() {
   curl -fsS --max-time 15 "https://auth.docker.io/token?service=registry.docker.io&scope=repository:$1:pull" | jq -r .token
@@ -326,6 +330,7 @@ deploy_stacks() {
     # Encadeado com &&: dentro de "( ) || return" o set -e não vale.
     docker stack deploy --detach=true -c rabbitmq.yml tnf-rabbitmq &&
       docker stack deploy --detach=true --prune "${app[@]}" tnf-app &&
+      docker stack deploy --detach=true -c grafana.yml tnf-grafana &&
       docker stack deploy --detach=true -c web.yml tnf-web
   ) >>"$LOG" 2>&1 || return 1
   printf '%s' "$hash" >"$WORK/deployed.hash"
