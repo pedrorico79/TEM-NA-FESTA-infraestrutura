@@ -949,7 +949,7 @@ cmd_dataset() {
     die "$EXIT_PRECONDITION" "não foi possível invocar $D_FUNCTION: $(tail -n 1 "$out.err"). Ela existe? (datasets_enabled = true e infra up $target)"
   jq -r '"  status:     \(.status)",
          "  data:       \(.data_coleta)",
-         (if .status == "ok" then "  produtos:   \(.produtos)" else "  motivo:     \(.motivo)" end),
+         (if .status == "ok" then "  produtos:   \(.produtos_com_dados) com dados de \(.produtos_catalogo) do sistema" else "  motivo:     \(.motivo)" end),
          "  rejeições:  \(.rejeicoes)",
          (.chaves[]? | "  gravado:    \(.)")' "$out" 2>/dev/null || cat "$out"
   if [[ "$(jq -r .status "$out" 2>/dev/null)" == ok ]]; then

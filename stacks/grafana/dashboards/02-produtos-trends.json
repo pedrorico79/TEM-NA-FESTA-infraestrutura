@@ -25,9 +25,9 @@
   "panels": [
     {
       "id": 2,
-      "title": "Produtos no catálogo",
+      "title": "Ativos com busca",
       "type": "stat",
-      "description": "Total ativo e inativo na coleta mais recente.",
+      "description": "Produtos ativos com sinal de busca no período selecionado.",
       "gridPos": {
         "x": 0,
         "y": 0,
@@ -41,7 +41,7 @@
       "targets": [
         {
           "refId": "A",
-          "rawSQL": "SELECT count(*) AS produtos_catalogo\nFROM vw_tendencias_produtos_atual\nWHERE env = '${env}'",
+          "rawSQL": "WITH ultima_semanal AS (\n  SELECT env, max(data_coleta) AS data_coleta\n  FROM tendencias_produtos_serie_semanal\n  WHERE env = '${env}'\n  GROUP BY env\n), serie_semanal AS (\n  SELECT s.produto_id,\n         CAST(date_parse(s.data_referencia, '%Y-%m-%d') AS timestamp) AS data,\n         s.interesse_relativo_referencia AS indice,\n         s.popularidade AS popularidade\n  FROM tendencias_produtos_serie_semanal s\n  JOIN ultima_semanal u ON s.env = u.env AND s.data_coleta = u.data_coleta\n  WHERE s.env = '${env}'\n), ultima_mensal AS (\n  SELECT env, max(data_coleta) AS data_coleta\n  FROM tendencias_produtos_serie\n  WHERE env = '${env}'\n  GROUP BY env\n), serie_mensal AS (\n  SELECT s.produto_id,\n         date_parse(concat(s.mes_referencia, '-01'), '%Y-%m-%d') AS data,\n         s.interesse_relativo_referencia AS indice,\n         s.popularidade AS popularidade\n  FROM tendencias_produtos_serie s\n  JOIN ultima_mensal u ON s.env = u.env AND s.data_coleta = u.data_coleta\n  WHERE s.env = '${env}' AND s.mes_parcial = false\n), serie AS (\n  SELECT produto_id, data, indice, popularidade FROM serie_semanal\n  UNION ALL\n  SELECT produto_id, data, indice, popularidade\n  FROM serie_mensal\n  WHERE NOT EXISTS (SELECT 1 FROM serie_semanal)\n), parametros AS (\n  SELECT $__timeFrom() AS inicio,\n         $__timeTo() AS fim,\n         date_add('day', CAST(date_diff('day', $__timeFrom(), $__timeTo()) / 2 AS bigint), $__timeFrom()) AS meio\n), medias AS (\n  SELECT s.produto_id,\n         avg(if(s.data >= p.inicio AND s.data <= p.fim, s.indice, NULL)) AS media_periodo,\n         avg(if(s.data >= p.inicio AND s.data < p.meio, s.indice, NULL)) AS media_inicio,\n         avg(if(s.data >= p.meio AND s.data <= p.fim, s.indice, NULL)) AS media_fim,\n         avg(if(s.data >= p.inicio AND s.data <= p.fim, s.popularidade, NULL)) AS busca_periodo,\n         avg(if(s.data >= p.inicio AND s.data < p.meio, s.popularidade, NULL)) AS busca_inicio,\n         avg(if(s.data >= p.meio AND s.data <= p.fim, s.popularidade, NULL)) AS busca_fim,\n         sum(if(s.data >= p.inicio AND s.data <= p.fim, 1, 0)) AS pontos_periodo,\n         sum(if(s.data >= p.inicio AND s.data < p.meio, 1, 0)) AS pontos_inicio,\n         sum(if(s.data >= p.meio AND s.data <= p.fim, 1, 0)) AS pontos_fim\n  FROM serie s\n  CROSS JOIN parametros p\n  GROUP BY s.produto_id\n)\nSELECT count(*) AS ativos_com_busca\nFROM medias m\nJOIN vw_tendencias_produtos_atual p\n  ON p.env = '${env}' AND p.produto_id = m.produto_id\nWHERE p.produto_ativo\n  AND p.situacao = 'Com dados'\n  AND m.busca_periodo > 0",
           "format": 1,
           "connectionArgs": {
             "region": "__default",
@@ -60,121 +60,8 @@
           "unit": "short",
           "color": {
             "mode": "palette-classic"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "orientation": "auto",
-        "textMode": "auto",
-        "colorMode": "value",
-        "graphMode": "none",
-        "justifyMode": "auto",
-        "wideLayout": true
-      }
-    },
-    {
-      "id": 3,
-      "title": "Produtos inativos",
-      "type": "stat",
-      "description": "Itens marcados como inativos no sistema.",
-      "gridPos": {
-        "x": 6,
-        "y": 0,
-        "w": 6,
-        "h": 4
-      },
-      "datasource": {
-        "type": "grafana-athena-datasource",
-        "uid": "tnf-athena"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "rawSQL": "SELECT coalesce(sum(CASE WHEN NOT produto_ativo THEN 1 ELSE 0 END), 0) AS produtos_inativos\nFROM vw_tendencias_produtos_atual\nWHERE env = '${env}'",
-          "format": 1,
-          "connectionArgs": {
-            "region": "__default",
-            "catalog": "__default",
-            "database": "__default"
           },
-          "datasource": {
-            "type": "grafana-athena-datasource",
-            "uid": "tnf-athena"
-          },
-          "hide": false
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "color": {
-            "mode": "palette-classic"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "orientation": "auto",
-        "textMode": "auto",
-        "colorMode": "value",
-        "graphMode": "none",
-        "justifyMode": "auto",
-        "wideLayout": true
-      }
-    },
-    {
-      "id": 4,
-      "title": "Com dados no Trends",
-      "type": "stat",
-      "description": "Produtos com série válida na última coleta.",
-      "gridPos": {
-        "x": 12,
-        "y": 0,
-        "w": 6,
-        "h": 4
-      },
-      "datasource": {
-        "type": "grafana-athena-datasource",
-        "uid": "tnf-athena"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "rawSQL": "SELECT coalesce(sum(CASE WHEN situacao = 'Com dados' THEN 1 ELSE 0 END), 0) AS produtos_com_dados\nFROM vw_tendencias_produtos_atual\nWHERE env = '${env}'",
-          "format": 1,
-          "connectionArgs": {
-            "region": "__default",
-            "catalog": "__default",
-            "database": "__default"
-          },
-          "datasource": {
-            "type": "grafana-athena-datasource",
-            "uid": "tnf-athena"
-          },
-          "hide": false
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "color": {
-            "mode": "palette-classic"
-          }
+          "decimals": 0
         },
         "overrides": []
       },
@@ -196,11 +83,11 @@
     },
     {
       "id": 5,
-      "title": "Inativos em alta",
+      "title": "Ativos em crescimento",
       "type": "stat",
-      "description": "Aumento nos 3 meses completos mais recentes frente aos 3 anteriores.",
+      "description": "Ativos cuja procura média aumentou na metade final do período.",
       "gridPos": {
-        "x": 18,
+        "x": 6,
         "y": 0,
         "w": 6,
         "h": 4
@@ -212,7 +99,7 @@
       "targets": [
         {
           "refId": "A",
-          "rawSQL": "WITH ultima AS (\n  SELECT env, max(data_coleta) AS data_coleta\n  FROM tendencias_produtos_serie\n  WHERE env = '${env}'\n  GROUP BY env\n), serie AS (\n  SELECT s.produto_id,\n         date_parse(concat(s.mes_referencia, '-01'), '%Y-%m-%d') AS mes,\n         s.interesse_relativo_referencia AS indice\n  FROM tendencias_produtos_serie s\n  JOIN ultima u ON s.env = u.env AND s.data_coleta = u.data_coleta\n  WHERE s.env = '${env}' AND s.mes_parcial = false\n), referencia AS (\n  SELECT max(mes) AS ultimo_mes\n  FROM serie\n), variacao AS (\n  SELECT s.produto_id,\n         avg(if(s.mes > date_add('month', -3, r.ultimo_mes), s.indice, NULL)) AS recente_3m,\n         avg(if(s.mes > date_add('month', -6, r.ultimo_mes)\n                AND s.mes <= date_add('month', -3, r.ultimo_mes), s.indice, NULL)) AS anterior_3m,\n         sum(if(s.mes > date_add('month', -3, r.ultimo_mes), 1, 0)) AS meses_recentes,\n         sum(if(s.mes > date_add('month', -6, r.ultimo_mes)\n                AND s.mes <= date_add('month', -3, r.ultimo_mes), 1, 0)) AS meses_anteriores\n  FROM serie s\n  CROSS JOIN referencia r\n  GROUP BY s.produto_id\n)\nSELECT count(*) AS inativos_com_aumento\nFROM variacao v\nJOIN vw_tendencias_produtos_atual p\n  ON p.env = '${env}' AND p.produto_id = v.produto_id\nWHERE NOT p.produto_ativo\n  AND v.meses_recentes = 3\n  AND v.meses_anteriores = 3\n  AND v.recente_3m > v.anterior_3m",
+          "rawSQL": "WITH ultima_semanal AS (\n  SELECT env, max(data_coleta) AS data_coleta\n  FROM tendencias_produtos_serie_semanal\n  WHERE env = '${env}'\n  GROUP BY env\n), serie_semanal AS (\n  SELECT s.produto_id,\n         CAST(date_parse(s.data_referencia, '%Y-%m-%d') AS timestamp) AS data,\n         s.interesse_relativo_referencia AS indice,\n         s.popularidade AS popularidade\n  FROM tendencias_produtos_serie_semanal s\n  JOIN ultima_semanal u ON s.env = u.env AND s.data_coleta = u.data_coleta\n  WHERE s.env = '${env}'\n), ultima_mensal AS (\n  SELECT env, max(data_coleta) AS data_coleta\n  FROM tendencias_produtos_serie\n  WHERE env = '${env}'\n  GROUP BY env\n), serie_mensal AS (\n  SELECT s.produto_id,\n         date_parse(concat(s.mes_referencia, '-01'), '%Y-%m-%d') AS data,\n         s.interesse_relativo_referencia AS indice,\n         s.popularidade AS popularidade\n  FROM tendencias_produtos_serie s\n  JOIN ultima_mensal u ON s.env = u.env AND s.data_coleta = u.data_coleta\n  WHERE s.env = '${env}' AND s.mes_parcial = false\n), serie AS (\n  SELECT produto_id, data, indice, popularidade FROM serie_semanal\n  UNION ALL\n  SELECT produto_id, data, indice, popularidade\n  FROM serie_mensal\n  WHERE NOT EXISTS (SELECT 1 FROM serie_semanal)\n), parametros AS (\n  SELECT $__timeFrom() AS inicio,\n         $__timeTo() AS fim,\n         date_add('day', CAST(date_diff('day', $__timeFrom(), $__timeTo()) / 2 AS bigint), $__timeFrom()) AS meio\n), medias AS (\n  SELECT s.produto_id,\n         avg(if(s.data >= p.inicio AND s.data <= p.fim, s.indice, NULL)) AS media_periodo,\n         avg(if(s.data >= p.inicio AND s.data < p.meio, s.indice, NULL)) AS media_inicio,\n         avg(if(s.data >= p.meio AND s.data <= p.fim, s.indice, NULL)) AS media_fim,\n         avg(if(s.data >= p.inicio AND s.data <= p.fim, s.popularidade, NULL)) AS busca_periodo,\n         avg(if(s.data >= p.inicio AND s.data < p.meio, s.popularidade, NULL)) AS busca_inicio,\n         avg(if(s.data >= p.meio AND s.data <= p.fim, s.popularidade, NULL)) AS busca_fim,\n         sum(if(s.data >= p.inicio AND s.data <= p.fim, 1, 0)) AS pontos_periodo,\n         sum(if(s.data >= p.inicio AND s.data < p.meio, 1, 0)) AS pontos_inicio,\n         sum(if(s.data >= p.meio AND s.data <= p.fim, 1, 0)) AS pontos_fim\n  FROM serie s\n  CROSS JOIN parametros p\n  GROUP BY s.produto_id\n)\nSELECT count(*) AS ativos_em_crescimento\nFROM medias m\nJOIN vw_tendencias_produtos_atual p\n  ON p.env = '${env}' AND p.produto_id = m.produto_id\nWHERE p.produto_ativo\n  AND p.situacao = 'Com dados'\n  AND m.pontos_periodo >= 2\n  AND m.pontos_inicio >= 2\n  AND m.pontos_fim >= 2\n  AND m.busca_fim > m.busca_inicio",
           "format": 1,
           "connectionArgs": {
             "region": "__default",
@@ -231,7 +118,8 @@
           "unit": "short",
           "color": {
             "mode": "palette-classic"
-          }
+          },
+          "decimals": 0
         },
         "overrides": []
       },
@@ -252,15 +140,15 @@
       }
     },
     {
-      "id": 8,
-      "title": "Produtos inativos com aumento",
-      "type": "table",
-      "description": "Médias de 3 meses completos; diferença = recente menos anterior, em pontos do índice.",
+      "id": 3,
+      "title": "Inativos com busca",
+      "type": "stat",
+      "description": "Produtos inativos com sinal de busca no período; inclui estáveis e em queda.",
       "gridPos": {
-        "x": 0,
-        "y": 4,
-        "w": 24,
-        "h": 8
+        "x": 12,
+        "y": 0,
+        "w": 6,
+        "h": 4
       },
       "datasource": {
         "type": "grafana-athena-datasource",
@@ -269,7 +157,7 @@
       "targets": [
         {
           "refId": "A",
-          "rawSQL": "WITH ultima AS (\n  SELECT env, max(data_coleta) AS data_coleta\n  FROM tendencias_produtos_serie\n  WHERE env = '${env}'\n  GROUP BY env\n), serie AS (\n  SELECT s.produto_id,\n         date_parse(concat(s.mes_referencia, '-01'), '%Y-%m-%d') AS mes,\n         s.interesse_relativo_referencia AS indice\n  FROM tendencias_produtos_serie s\n  JOIN ultima u ON s.env = u.env AND s.data_coleta = u.data_coleta\n  WHERE s.env = '${env}' AND s.mes_parcial = false\n), referencia AS (\n  SELECT max(mes) AS ultimo_mes\n  FROM serie\n), variacao AS (\n  SELECT s.produto_id,\n         avg(if(s.mes > date_add('month', -3, r.ultimo_mes), s.indice, NULL)) AS recente_3m,\n         avg(if(s.mes > date_add('month', -6, r.ultimo_mes)\n                AND s.mes <= date_add('month', -3, r.ultimo_mes), s.indice, NULL)) AS anterior_3m,\n         sum(if(s.mes > date_add('month', -3, r.ultimo_mes), 1, 0)) AS meses_recentes,\n         sum(if(s.mes > date_add('month', -6, r.ultimo_mes)\n                AND s.mes <= date_add('month', -3, r.ultimo_mes), 1, 0)) AS meses_anteriores\n  FROM serie s\n  CROSS JOIN referencia r\n  GROUP BY s.produto_id\n)\nSELECT p.produto_id AS \"ID\",\n       p.produto_nome AS \"Produto\",\n       p.preco_venda AS \"Preço atual\",\n       round(v.anterior_3m, 1) AS \"Média anterior (%)\",\n       round(v.recente_3m, 1) AS \"Média recente (%)\",\n       round(v.recente_3m - v.anterior_3m, 1) AS \"Diferença (pontos)\",\n       p.evento_associado AS \"Evento associado\"\nFROM variacao v\nJOIN vw_tendencias_produtos_atual p\n  ON p.env = '${env}' AND p.produto_id = v.produto_id\nWHERE NOT p.produto_ativo\n  AND v.meses_recentes = 3\n  AND v.meses_anteriores = 3\n  AND v.recente_3m > v.anterior_3m\nORDER BY v.recente_3m - v.anterior_3m DESC, v.recente_3m DESC",
+          "rawSQL": "WITH ultima_semanal AS (\n  SELECT env, max(data_coleta) AS data_coleta\n  FROM tendencias_produtos_serie_semanal\n  WHERE env = '${env}'\n  GROUP BY env\n), serie_semanal AS (\n  SELECT s.produto_id,\n         CAST(date_parse(s.data_referencia, '%Y-%m-%d') AS timestamp) AS data,\n         s.interesse_relativo_referencia AS indice,\n         s.popularidade AS popularidade\n  FROM tendencias_produtos_serie_semanal s\n  JOIN ultima_semanal u ON s.env = u.env AND s.data_coleta = u.data_coleta\n  WHERE s.env = '${env}'\n), ultima_mensal AS (\n  SELECT env, max(data_coleta) AS data_coleta\n  FROM tendencias_produtos_serie\n  WHERE env = '${env}'\n  GROUP BY env\n), serie_mensal AS (\n  SELECT s.produto_id,\n         date_parse(concat(s.mes_referencia, '-01'), '%Y-%m-%d') AS data,\n         s.interesse_relativo_referencia AS indice,\n         s.popularidade AS popularidade\n  FROM tendencias_produtos_serie s\n  JOIN ultima_mensal u ON s.env = u.env AND s.data_coleta = u.data_coleta\n  WHERE s.env = '${env}' AND s.mes_parcial = false\n), serie AS (\n  SELECT produto_id, data, indice, popularidade FROM serie_semanal\n  UNION ALL\n  SELECT produto_id, data, indice, popularidade\n  FROM serie_mensal\n  WHERE NOT EXISTS (SELECT 1 FROM serie_semanal)\n), parametros AS (\n  SELECT $__timeFrom() AS inicio,\n         $__timeTo() AS fim,\n         date_add('day', CAST(date_diff('day', $__timeFrom(), $__timeTo()) / 2 AS bigint), $__timeFrom()) AS meio\n), medias AS (\n  SELECT s.produto_id,\n         avg(if(s.data >= p.inicio AND s.data <= p.fim, s.indice, NULL)) AS media_periodo,\n         avg(if(s.data >= p.inicio AND s.data < p.meio, s.indice, NULL)) AS media_inicio,\n         avg(if(s.data >= p.meio AND s.data <= p.fim, s.indice, NULL)) AS media_fim,\n         avg(if(s.data >= p.inicio AND s.data <= p.fim, s.popularidade, NULL)) AS busca_periodo,\n         avg(if(s.data >= p.inicio AND s.data < p.meio, s.popularidade, NULL)) AS busca_inicio,\n         avg(if(s.data >= p.meio AND s.data <= p.fim, s.popularidade, NULL)) AS busca_fim,\n         sum(if(s.data >= p.inicio AND s.data <= p.fim, 1, 0)) AS pontos_periodo,\n         sum(if(s.data >= p.inicio AND s.data < p.meio, 1, 0)) AS pontos_inicio,\n         sum(if(s.data >= p.meio AND s.data <= p.fim, 1, 0)) AS pontos_fim\n  FROM serie s\n  CROSS JOIN parametros p\n  GROUP BY s.produto_id\n)\nSELECT count(*) AS inativos_com_busca\nFROM medias m\nJOIN vw_tendencias_produtos_atual p\n  ON p.env = '${env}' AND p.produto_id = m.produto_id\nWHERE NOT p.produto_ativo\n  AND p.situacao = 'Com dados'\n  AND m.busca_periodo > 0",
           "format": 1,
           "connectionArgs": {
             "region": "__default",
@@ -285,53 +173,192 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "none",
+          "unit": "short",
           "color": {
             "mode": "palette-classic"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 4,
+      "title": "Inativos em crescimento",
+      "type": "stat",
+      "description": "Inativos cuja procura média aumentou na metade final do período.",
+      "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "grafana-athena-datasource",
+        "uid": "tnf-athena"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSQL": "WITH ultima_semanal AS (\n  SELECT env, max(data_coleta) AS data_coleta\n  FROM tendencias_produtos_serie_semanal\n  WHERE env = '${env}'\n  GROUP BY env\n), serie_semanal AS (\n  SELECT s.produto_id,\n         CAST(date_parse(s.data_referencia, '%Y-%m-%d') AS timestamp) AS data,\n         s.interesse_relativo_referencia AS indice,\n         s.popularidade AS popularidade\n  FROM tendencias_produtos_serie_semanal s\n  JOIN ultima_semanal u ON s.env = u.env AND s.data_coleta = u.data_coleta\n  WHERE s.env = '${env}'\n), ultima_mensal AS (\n  SELECT env, max(data_coleta) AS data_coleta\n  FROM tendencias_produtos_serie\n  WHERE env = '${env}'\n  GROUP BY env\n), serie_mensal AS (\n  SELECT s.produto_id,\n         date_parse(concat(s.mes_referencia, '-01'), '%Y-%m-%d') AS data,\n         s.interesse_relativo_referencia AS indice,\n         s.popularidade AS popularidade\n  FROM tendencias_produtos_serie s\n  JOIN ultima_mensal u ON s.env = u.env AND s.data_coleta = u.data_coleta\n  WHERE s.env = '${env}' AND s.mes_parcial = false\n), serie AS (\n  SELECT produto_id, data, indice, popularidade FROM serie_semanal\n  UNION ALL\n  SELECT produto_id, data, indice, popularidade\n  FROM serie_mensal\n  WHERE NOT EXISTS (SELECT 1 FROM serie_semanal)\n), parametros AS (\n  SELECT $__timeFrom() AS inicio,\n         $__timeTo() AS fim,\n         date_add('day', CAST(date_diff('day', $__timeFrom(), $__timeTo()) / 2 AS bigint), $__timeFrom()) AS meio\n), medias AS (\n  SELECT s.produto_id,\n         avg(if(s.data >= p.inicio AND s.data <= p.fim, s.indice, NULL)) AS media_periodo,\n         avg(if(s.data >= p.inicio AND s.data < p.meio, s.indice, NULL)) AS media_inicio,\n         avg(if(s.data >= p.meio AND s.data <= p.fim, s.indice, NULL)) AS media_fim,\n         avg(if(s.data >= p.inicio AND s.data <= p.fim, s.popularidade, NULL)) AS busca_periodo,\n         avg(if(s.data >= p.inicio AND s.data < p.meio, s.popularidade, NULL)) AS busca_inicio,\n         avg(if(s.data >= p.meio AND s.data <= p.fim, s.popularidade, NULL)) AS busca_fim,\n         sum(if(s.data >= p.inicio AND s.data <= p.fim, 1, 0)) AS pontos_periodo,\n         sum(if(s.data >= p.inicio AND s.data < p.meio, 1, 0)) AS pontos_inicio,\n         sum(if(s.data >= p.meio AND s.data <= p.fim, 1, 0)) AS pontos_fim\n  FROM serie s\n  CROSS JOIN parametros p\n  GROUP BY s.produto_id\n)\nSELECT count(*) AS inativos_em_crescimento\nFROM medias m\nJOIN vw_tendencias_produtos_atual p\n  ON p.env = '${env}' AND p.produto_id = m.produto_id\nWHERE NOT p.produto_ativo\n  AND p.situacao = 'Com dados'\n  AND m.pontos_periodo >= 2\n  AND m.pontos_inicio >= 2\n  AND m.pontos_fim >= 2\n  AND m.busca_inicio IS NOT NULL\n  AND m.busca_fim > m.busca_inicio",
+          "format": 1,
+          "connectionArgs": {
+            "region": "__default",
+            "catalog": "__default",
+            "database": "__default"
+          },
+          "datasource": {
+            "type": "grafana-athena-datasource",
+            "uid": "tnf-athena"
+          },
+          "hide": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 6,
+      "title": "Mais procurados no período",
+      "type": "table",
+      "description": "Ordena os produtos pela procura estimada no Google Trends durante o período. É uma comparação relativa, não uma contagem de buscas ou vendas.",
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 12,
+        "h": 10
+      },
+      "datasource": {
+        "type": "grafana-athena-datasource",
+        "uid": "tnf-athena"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSQL": "WITH ultima_semanal AS (\n  SELECT env, max(data_coleta) AS data_coleta\n  FROM tendencias_produtos_serie_semanal\n  WHERE env = '${env}'\n  GROUP BY env\n), serie_semanal AS (\n  SELECT s.produto_id,\n         CAST(date_parse(s.data_referencia, '%Y-%m-%d') AS timestamp) AS data,\n         s.interesse_relativo_referencia AS indice,\n         s.popularidade AS popularidade\n  FROM tendencias_produtos_serie_semanal s\n  JOIN ultima_semanal u ON s.env = u.env AND s.data_coleta = u.data_coleta\n  WHERE s.env = '${env}'\n), ultima_mensal AS (\n  SELECT env, max(data_coleta) AS data_coleta\n  FROM tendencias_produtos_serie\n  WHERE env = '${env}'\n  GROUP BY env\n), serie_mensal AS (\n  SELECT s.produto_id,\n         date_parse(concat(s.mes_referencia, '-01'), '%Y-%m-%d') AS data,\n         s.interesse_relativo_referencia AS indice,\n         s.popularidade AS popularidade\n  FROM tendencias_produtos_serie s\n  JOIN ultima_mensal u ON s.env = u.env AND s.data_coleta = u.data_coleta\n  WHERE s.env = '${env}' AND s.mes_parcial = false\n), serie AS (\n  SELECT produto_id, data, indice, popularidade FROM serie_semanal\n  UNION ALL\n  SELECT produto_id, data, indice, popularidade\n  FROM serie_mensal\n  WHERE NOT EXISTS (SELECT 1 FROM serie_semanal)\n), parametros AS (\n  SELECT $__timeFrom() AS inicio,\n         $__timeTo() AS fim,\n         date_add('day', CAST(date_diff('day', $__timeFrom(), $__timeTo()) / 2 AS bigint), $__timeFrom()) AS meio\n), medias AS (\n  SELECT s.produto_id,\n         avg(if(s.data >= p.inicio AND s.data <= p.fim, s.indice, NULL)) AS media_periodo,\n         avg(if(s.data >= p.inicio AND s.data < p.meio, s.indice, NULL)) AS media_inicio,\n         avg(if(s.data >= p.meio AND s.data <= p.fim, s.indice, NULL)) AS media_fim,\n         avg(if(s.data >= p.inicio AND s.data <= p.fim, s.popularidade, NULL)) AS busca_periodo,\n         avg(if(s.data >= p.inicio AND s.data < p.meio, s.popularidade, NULL)) AS busca_inicio,\n         avg(if(s.data >= p.meio AND s.data <= p.fim, s.popularidade, NULL)) AS busca_fim,\n         sum(if(s.data >= p.inicio AND s.data <= p.fim, 1, 0)) AS pontos_periodo,\n         sum(if(s.data >= p.inicio AND s.data < p.meio, 1, 0)) AS pontos_inicio,\n         sum(if(s.data >= p.meio AND s.data <= p.fim, 1, 0)) AS pontos_fim\n  FROM serie s\n  CROSS JOIN parametros p\n  GROUP BY s.produto_id\n), posicoes AS (\n  SELECT produto_id,\n         row_number() OVER (ORDER BY media_periodo DESC) AS posicao\n  FROM medias\n  WHERE media_periodo > 0\n)\nSELECT concat(cast(r.posicao AS varchar), '. ', p.produto_nome) AS \"Produto\",\n       if(p.produto_ativo, 'Ativo', 'Inativo') AS \"No sistema\",\n       CASE\n  WHEN (CASE p.mes_pico\n  WHEN 1 THEN 'Janeiro' WHEN 2 THEN 'Fevereiro' WHEN 3 THEN 'Março'\n  WHEN 4 THEN 'Abril' WHEN 5 THEN 'Maio' WHEN 6 THEN 'Junho'\n  WHEN 7 THEN 'Julho' WHEN 8 THEN 'Agosto' WHEN 9 THEN 'Setembro'\n  WHEN 10 THEN 'Outubro' WHEN 11 THEN 'Novembro' WHEN 12 THEN 'Dezembro'\n  ELSE NULL\nEND) IS NULL THEN 'Sem pico definido'\n  WHEN nullif(trim(coalesce(p.evento_associado, '')), '') IS NOT NULL\n    THEN concat((CASE p.mes_pico\n  WHEN 1 THEN 'Janeiro' WHEN 2 THEN 'Fevereiro' WHEN 3 THEN 'Março'\n  WHEN 4 THEN 'Abril' WHEN 5 THEN 'Maio' WHEN 6 THEN 'Junho'\n  WHEN 7 THEN 'Julho' WHEN 8 THEN 'Agosto' WHEN 9 THEN 'Setembro'\n  WHEN 10 THEN 'Outubro' WHEN 11 THEN 'Novembro' WHEN 12 THEN 'Dezembro'\n  ELSE NULL\nEND), ' · ', p.evento_associado)\n  ELSE (CASE p.mes_pico\n  WHEN 1 THEN 'Janeiro' WHEN 2 THEN 'Fevereiro' WHEN 3 THEN 'Março'\n  WHEN 4 THEN 'Abril' WHEN 5 THEN 'Maio' WHEN 6 THEN 'Junho'\n  WHEN 7 THEN 'Julho' WHEN 8 THEN 'Agosto' WHEN 9 THEN 'Setembro'\n  WHEN 10 THEN 'Outubro' WHEN 11 THEN 'Novembro' WHEN 12 THEN 'Dezembro'\n  ELSE NULL\nEND)\nEND AS \"Época de pico\"\nFROM posicoes r\nJOIN vw_tendencias_produtos_atual p\n  ON p.env = '${env}' AND p.produto_id = r.produto_id\nORDER BY r.posicao\nLIMIT 10",
+          "format": 1,
+          "connectionArgs": {
+            "region": "__default",
+            "catalog": "__default",
+            "database": "__default"
+          },
+          "datasource": {
+            "type": "grafana-athena-datasource",
+            "uid": "tnf-athena"
+          },
+          "hide": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "decimals": 0,
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto",
+              "wrapText": true
+            },
+            "inspect": false,
+            "minWidth": 60
           }
         },
         "overrides": [
           {
             "matcher": {
               "id": "byName",
-              "options": "Preço atual"
+              "options": "Produto"
             },
             "properties": [
               {
-                "id": "unit",
-                "value": "currencyBRL"
+                "id": "custom.width",
+                "value": 210
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "auto",
+                  "wrapText": true
+                }
               }
             ]
           },
           {
             "matcher": {
               "id": "byName",
-              "options": "Média anterior (%)"
+              "options": "No sistema"
             },
             "properties": [
               {
-                "id": "unit",
-                "value": "percent"
+                "id": "custom.width",
+                "value": 90
               },
               {
-                "id": "decimals",
-                "value": 1
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "auto",
+                  "wrapText": true
+                }
               }
             ]
           },
           {
             "matcher": {
               "id": "byName",
-              "options": "Média recente (%)"
+              "options": "Época de pico"
             },
             "properties": [
               {
-                "id": "unit",
-                "value": "percent"
+                "id": "custom.width",
+                "value": 280
               },
               {
-                "id": "decimals",
-                "value": 1
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "auto",
+                  "wrapText": true
+                }
               }
             ]
           }
@@ -339,78 +366,22 @@
       },
       "options": {
         "showHeader": true,
-        "cellHeight": "sm",
+        "cellHeight": "md",
         "footer": {
           "show": false
-        }
-      }
-    },
-    {
-      "id": 6,
-      "title": "Top 10 por interesse médio",
-      "type": "barchart",
-      "description": "Índice frente ao termo de referência: 100% equivale à referência, não a buscas.",
-      "gridPos": {
-        "x": 0,
-        "y": 12,
-        "w": 12,
-        "h": 10
-      },
-      "datasource": {
-        "type": "grafana-athena-datasource",
-        "uid": "tnf-athena"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "rawSQL": "SELECT produto_nome AS \"Produto\",\n       round(interesse_relativo_referencia_media, 1) AS \"Interesse médio (%)\"\nFROM vw_tendencias_produtos_atual\nWHERE env = '${env}'\n  AND situacao = 'Com dados'\nORDER BY interesse_relativo_referencia_media DESC\nLIMIT 10",
-          "format": 1,
-          "connectionArgs": {
-            "region": "__default",
-            "catalog": "__default",
-            "database": "__default"
-          },
-          "datasource": {
-            "type": "grafana-athena-datasource",
-            "uid": "tnf-athena"
-          },
-          "hide": false
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "percent",
-          "color": {
-            "mode": "palette-classic"
-          },
-          "decimals": 1,
-          "displayName": "Interesse médio (%)"
         },
-        "overrides": []
-      },
-      "options": {
-        "orientation": "horizontal",
-        "xField": "Produto",
-        "showValue": "always",
-        "groupWidth": 0.7,
-        "barWidth": 0.85,
-        "stacking": "none",
-        "legend": {
-          "showLegend": false
-        },
-        "tooltip": {
-          "mode": "single"
-        }
+        "maxRowHeight": 104,
+        "wrapHeaderText": true
       }
     },
     {
       "id": 7,
-      "title": "Evolução do interesse",
+      "title": "Evolução da procura",
       "type": "timeseries",
-      "description": "5 ativos líderes e até 5 inativos em alta; índice relativo à referência.",
+      "description": "Por padrão, mostra a evolução dos 10 produtos mais procurados no período. Cada linha vai até 100% no maior ponto daquele produto; as alturas mostram a variação de cada produto, não o volume entre produtos. Use “Adicionar produtos” para acompanhar itens fora do top 10.",
       "gridPos": {
         "x": 12,
-        "y": 12,
+        "y": 4,
         "w": 12,
         "h": 10
       },
@@ -421,7 +392,7 @@
       "targets": [
         {
           "refId": "A",
-          "rawSQL": "WITH ultima AS (\n  SELECT env, max(data_coleta) AS data_coleta\n  FROM tendencias_produtos_serie\n  WHERE env = '${env}'\n  GROUP BY env\n), serie AS (\n  SELECT s.produto_id,\n         date_parse(concat(s.mes_referencia, '-01'), '%Y-%m-%d') AS mes,\n         s.interesse_relativo_referencia AS indice\n  FROM tendencias_produtos_serie s\n  JOIN ultima u ON s.env = u.env AND s.data_coleta = u.data_coleta\n  WHERE s.env = '${env}' AND s.mes_parcial = false\n), referencia AS (\n  SELECT max(mes) AS ultimo_mes\n  FROM serie\n), variacao AS (\n  SELECT s.produto_id,\n         avg(if(s.mes > date_add('month', -3, r.ultimo_mes), s.indice, NULL)) AS recente_3m,\n         avg(if(s.mes > date_add('month', -6, r.ultimo_mes)\n                AND s.mes <= date_add('month', -3, r.ultimo_mes), s.indice, NULL)) AS anterior_3m,\n         sum(if(s.mes > date_add('month', -3, r.ultimo_mes), 1, 0)) AS meses_recentes,\n         sum(if(s.mes > date_add('month', -6, r.ultimo_mes)\n                AND s.mes <= date_add('month', -3, r.ultimo_mes), 1, 0)) AS meses_anteriores\n  FROM serie s\n  CROSS JOIN referencia r\n  GROUP BY s.produto_id\n), destaques AS (\n  SELECT p.produto_id,\n         p.produto_nome,\n         p.produto_ativo,\n         row_number() OVER (\n           PARTITION BY p.produto_ativo\n           ORDER BY CASE\n             WHEN p.produto_ativo THEN p.interesse_relativo_referencia_media\n             WHEN v.meses_recentes = 3 AND v.meses_anteriores = 3\n                  AND v.recente_3m > v.anterior_3m\n               THEN v.recente_3m - v.anterior_3m\n             ELSE NULL\n           END DESC NULLS LAST\n         ) AS ranking,\n         v.recente_3m,\n         v.anterior_3m,\n         v.meses_recentes,\n         v.meses_anteriores\n  FROM vw_tendencias_produtos_atual p\n  LEFT JOIN variacao v ON p.produto_id = v.produto_id\n  WHERE p.env = '${env}' AND p.situacao = 'Com dados'\n)\nSELECT date_parse(concat(s.mes_referencia, '-01'), '%Y-%m-%d') AS time,\n       concat(d.produto_nome, if(d.produto_ativo, ' (ativo)', ' (inativo)')) AS metric,\n       s.interesse_relativo_referencia AS value\nFROM tendencias_produtos_serie s\nJOIN ultima u ON s.env = u.env AND s.data_coleta = u.data_coleta\nJOIN destaques d ON s.produto_id = d.produto_id\nWHERE s.env = '${env}'\n  AND s.mes_parcial = false\n  AND d.ranking <= 5\n  AND (d.produto_ativo OR (\n       d.meses_recentes = 3\n       AND d.meses_anteriores = 3\n       AND d.recente_3m > d.anterior_3m\n  ))\nORDER BY time",
+          "rawSQL": "WITH ultima_semanal AS (\n  SELECT env, max(data_coleta) AS data_coleta\n  FROM tendencias_produtos_serie_semanal\n  WHERE env = '${env}'\n  GROUP BY env\n), serie_semanal AS (\n  SELECT s.produto_id,\n         CAST(date_parse(s.data_referencia, '%Y-%m-%d') AS timestamp) AS data,\n         s.interesse_relativo_referencia AS indice,\n         s.popularidade AS popularidade\n  FROM tendencias_produtos_serie_semanal s\n  JOIN ultima_semanal u ON s.env = u.env AND s.data_coleta = u.data_coleta\n  WHERE s.env = '${env}'\n), ultima_mensal AS (\n  SELECT env, max(data_coleta) AS data_coleta\n  FROM tendencias_produtos_serie\n  WHERE env = '${env}'\n  GROUP BY env\n), serie_mensal AS (\n  SELECT s.produto_id,\n         date_parse(concat(s.mes_referencia, '-01'), '%Y-%m-%d') AS data,\n         s.interesse_relativo_referencia AS indice,\n         s.popularidade AS popularidade\n  FROM tendencias_produtos_serie s\n  JOIN ultima_mensal u ON s.env = u.env AND s.data_coleta = u.data_coleta\n  WHERE s.env = '${env}' AND s.mes_parcial = false\n), serie AS (\n  SELECT produto_id, data, indice, popularidade FROM serie_semanal\n  UNION ALL\n  SELECT produto_id, data, indice, popularidade\n  FROM serie_mensal\n  WHERE NOT EXISTS (SELECT 1 FROM serie_semanal)\n), parametros AS (\n  SELECT $__timeFrom() AS inicio,\n         $__timeTo() AS fim,\n         date_add('day', CAST(date_diff('day', $__timeFrom(), $__timeTo()) / 2 AS bigint), $__timeFrom()) AS meio\n), medias AS (\n  SELECT s.produto_id,\n         avg(if(s.data >= p.inicio AND s.data <= p.fim, s.indice, NULL)) AS media_periodo,\n         avg(if(s.data >= p.inicio AND s.data < p.meio, s.indice, NULL)) AS media_inicio,\n         avg(if(s.data >= p.meio AND s.data <= p.fim, s.indice, NULL)) AS media_fim,\n         avg(if(s.data >= p.inicio AND s.data <= p.fim, s.popularidade, NULL)) AS busca_periodo,\n         avg(if(s.data >= p.inicio AND s.data < p.meio, s.popularidade, NULL)) AS busca_inicio,\n         avg(if(s.data >= p.meio AND s.data <= p.fim, s.popularidade, NULL)) AS busca_fim,\n         sum(if(s.data >= p.inicio AND s.data <= p.fim, 1, 0)) AS pontos_periodo,\n         sum(if(s.data >= p.inicio AND s.data < p.meio, 1, 0)) AS pontos_inicio,\n         sum(if(s.data >= p.meio AND s.data <= p.fim, 1, 0)) AS pontos_fim\n  FROM serie s\n  CROSS JOIN parametros p\n  GROUP BY s.produto_id\n)\n, destaques AS (\n  SELECT p.produto_id,\n         p.produto_nome,\n         p.produto_ativo,\n         row_number() OVER (ORDER BY m.media_periodo DESC) AS posicao\n  FROM medias m\n  JOIN vw_tendencias_produtos_atual p\n    ON p.env = '${env}' AND p.produto_id = m.produto_id\n  WHERE p.situacao = 'Com dados' AND m.media_periodo > 0\n), picos AS (\n  SELECT s.produto_id, max(s.popularidade) AS pico_periodo\n  FROM serie s\n  CROSS JOIN parametros prm\n  WHERE s.data >= prm.inicio AND s.data <= prm.fim\n  GROUP BY s.produto_id\n)\nSELECT s.data AS time,\n       concat(d.produto_nome, if(d.produto_ativo, ' (ativo)', ' (inativo)')) AS metric,\n       round(100.0 * s.popularidade / nullif(k.pico_periodo, 0), 1) AS value\nFROM serie s\nJOIN destaques d ON d.produto_id = s.produto_id\nJOIN picos k ON k.produto_id = s.produto_id\nWHERE $__timeFilter(s.data)\n  AND (d.posicao <= 10 OR CAST(d.produto_id AS varchar) IN (${produto_extra:sqlstring}))\nORDER BY time",
           "format": 0,
           "connectionArgs": {
             "region": "__default",
@@ -441,10 +412,11 @@
           "color": {
             "mode": "palette-classic"
           },
-          "decimals": 1,
+          "decimals": 0,
           "custom": {
-            "axisLabel": "Interesse (% da referência)"
-          }
+            "axisLabel": "Procura (% do pico de cada produto)"
+          },
+          "displayName": "${__field.labels.metric}"
         },
         "overrides": []
       },
@@ -462,12 +434,12 @@
     },
     {
       "id": 9,
-      "title": "Todos os produtos e dados do Trends",
+      "title": "Produtos ativos",
       "type": "table",
-      "description": "Inclui ativos, inativos e sem dados; índices comparados ao termo de referência.",
+      "description": "Lista todos os produtos ativos. A tendência compara a procura na metade final com a inicial do período.",
       "gridPos": {
         "x": 0,
-        "y": 22,
+        "y": 14,
         "w": 24,
         "h": 12
       },
@@ -478,7 +450,7 @@
       "targets": [
         {
           "refId": "A",
-          "rawSQL": "SELECT produto_id AS \"ID\",\n       produto_nome AS \"Produto\",\n       if(produto_ativo, 'Ativo', 'Inativo') AS \"Status no sistema\",\n       situacao AS \"Dados no Google Trends\",\n       preco_venda AS \"Preço atual\",\n       termo_referencia AS \"Termo de comparação\",\n       round(interesse_relativo_referencia_media, 1) AS \"Interesse médio (%)\",\n       round(interesse_relativo_referencia_pico, 1) AS \"Pico relativo (%)\",\n       CASE mes_pico\n         WHEN 1 THEN 'Janeiro'\n         WHEN 2 THEN 'Fevereiro'\n         WHEN 3 THEN 'Março'\n         WHEN 4 THEN 'Abril'\n         WHEN 5 THEN 'Maio'\n         WHEN 6 THEN 'Junho'\n         WHEN 7 THEN 'Julho'\n         WHEN 8 THEN 'Agosto'\n         WHEN 9 THEN 'Setembro'\n         WHEN 10 THEN 'Outubro'\n         WHEN 11 THEN 'Novembro'\n         WHEN 12 THEN 'Dezembro'\n         ELSE NULL\n       END AS \"Mês do pico sazonal\",\n       evento_associado AS \"Evento associado\",\n       data_coleta AS \"Última coleta\"\nFROM vw_tendencias_produtos_atual\nWHERE env = '${env}'\nORDER BY produto_ativo DESC, interesse_relativo_referencia_media DESC NULLS LAST",
+          "rawSQL": "WITH ultima_semanal AS (\n  SELECT env, max(data_coleta) AS data_coleta\n  FROM tendencias_produtos_serie_semanal\n  WHERE env = '${env}'\n  GROUP BY env\n), serie_semanal AS (\n  SELECT s.produto_id,\n         CAST(date_parse(s.data_referencia, '%Y-%m-%d') AS timestamp) AS data,\n         s.interesse_relativo_referencia AS indice,\n         s.popularidade AS popularidade\n  FROM tendencias_produtos_serie_semanal s\n  JOIN ultima_semanal u ON s.env = u.env AND s.data_coleta = u.data_coleta\n  WHERE s.env = '${env}'\n), ultima_mensal AS (\n  SELECT env, max(data_coleta) AS data_coleta\n  FROM tendencias_produtos_serie\n  WHERE env = '${env}'\n  GROUP BY env\n), serie_mensal AS (\n  SELECT s.produto_id,\n         date_parse(concat(s.mes_referencia, '-01'), '%Y-%m-%d') AS data,\n         s.interesse_relativo_referencia AS indice,\n         s.popularidade AS popularidade\n  FROM tendencias_produtos_serie s\n  JOIN ultima_mensal u ON s.env = u.env AND s.data_coleta = u.data_coleta\n  WHERE s.env = '${env}' AND s.mes_parcial = false\n), serie AS (\n  SELECT produto_id, data, indice, popularidade FROM serie_semanal\n  UNION ALL\n  SELECT produto_id, data, indice, popularidade\n  FROM serie_mensal\n  WHERE NOT EXISTS (SELECT 1 FROM serie_semanal)\n), parametros AS (\n  SELECT $__timeFrom() AS inicio,\n         $__timeTo() AS fim,\n         date_add('day', CAST(date_diff('day', $__timeFrom(), $__timeTo()) / 2 AS bigint), $__timeFrom()) AS meio\n), medias AS (\n  SELECT s.produto_id,\n         avg(if(s.data >= p.inicio AND s.data <= p.fim, s.indice, NULL)) AS media_periodo,\n         avg(if(s.data >= p.inicio AND s.data < p.meio, s.indice, NULL)) AS media_inicio,\n         avg(if(s.data >= p.meio AND s.data <= p.fim, s.indice, NULL)) AS media_fim,\n         avg(if(s.data >= p.inicio AND s.data <= p.fim, s.popularidade, NULL)) AS busca_periodo,\n         avg(if(s.data >= p.inicio AND s.data < p.meio, s.popularidade, NULL)) AS busca_inicio,\n         avg(if(s.data >= p.meio AND s.data <= p.fim, s.popularidade, NULL)) AS busca_fim,\n         sum(if(s.data >= p.inicio AND s.data <= p.fim, 1, 0)) AS pontos_periodo,\n         sum(if(s.data >= p.inicio AND s.data < p.meio, 1, 0)) AS pontos_inicio,\n         sum(if(s.data >= p.meio AND s.data <= p.fim, 1, 0)) AS pontos_fim\n  FROM serie s\n  CROSS JOIN parametros p\n  GROUP BY s.produto_id\n), posicoes AS (\n  SELECT produto_id,\n         row_number() OVER (ORDER BY media_periodo DESC) AS posicao\n  FROM medias\n  WHERE media_periodo > 0\n)\nSELECT p.produto_nome AS \"Produto\",\n       r.posicao AS \"Posição geral\",\n       CASE\n         WHEN m.pontos_inicio < 2 OR m.pontos_fim < 2 OR m.busca_inicio IS NULL THEN 'Sem comparação'\n         WHEN m.busca_fim > m.busca_inicio THEN 'Aumentou'\n         WHEN m.busca_fim < m.busca_inicio THEN 'Diminuiu'\n         ELSE 'Sem mudança'\n       END AS \"Mudança na procura\",\n       CASE\n  WHEN (CASE p.mes_pico\n  WHEN 1 THEN 'Janeiro' WHEN 2 THEN 'Fevereiro' WHEN 3 THEN 'Março'\n  WHEN 4 THEN 'Abril' WHEN 5 THEN 'Maio' WHEN 6 THEN 'Junho'\n  WHEN 7 THEN 'Julho' WHEN 8 THEN 'Agosto' WHEN 9 THEN 'Setembro'\n  WHEN 10 THEN 'Outubro' WHEN 11 THEN 'Novembro' WHEN 12 THEN 'Dezembro'\n  ELSE NULL\nEND) IS NULL THEN 'Sem pico definido'\n  WHEN nullif(trim(coalesce(p.evento_associado, '')), '') IS NOT NULL\n    THEN concat((CASE p.mes_pico\n  WHEN 1 THEN 'Janeiro' WHEN 2 THEN 'Fevereiro' WHEN 3 THEN 'Março'\n  WHEN 4 THEN 'Abril' WHEN 5 THEN 'Maio' WHEN 6 THEN 'Junho'\n  WHEN 7 THEN 'Julho' WHEN 8 THEN 'Agosto' WHEN 9 THEN 'Setembro'\n  WHEN 10 THEN 'Outubro' WHEN 11 THEN 'Novembro' WHEN 12 THEN 'Dezembro'\n  ELSE NULL\nEND), ' · ', p.evento_associado)\n  ELSE (CASE p.mes_pico\n  WHEN 1 THEN 'Janeiro' WHEN 2 THEN 'Fevereiro' WHEN 3 THEN 'Março'\n  WHEN 4 THEN 'Abril' WHEN 5 THEN 'Maio' WHEN 6 THEN 'Junho'\n  WHEN 7 THEN 'Julho' WHEN 8 THEN 'Agosto' WHEN 9 THEN 'Setembro'\n  WHEN 10 THEN 'Outubro' WHEN 11 THEN 'Novembro' WHEN 12 THEN 'Dezembro'\n  ELSE NULL\nEND)\nEND AS \"Época de pico\",\n       CASE\n         WHEN p.situacao <> 'Com dados' THEN 'Sem dados no Trends'\n         WHEN m.busca_periodo IS NULL THEN 'Sem dados neste período'\n         ELSE 'Com procura'\n       END AS \"Busca no período\"\nFROM vw_tendencias_produtos_atual p\nLEFT JOIN medias m ON m.produto_id = p.produto_id\nLEFT JOIN posicoes r ON r.produto_id = p.produto_id\nWHERE p.env = '${env}' AND p.produto_ativo\nORDER BY r.posicao NULLS LAST, p.produto_nome",
           "format": 1,
           "connectionArgs": {
             "region": "__default",
@@ -494,57 +466,63 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "none",
+          "unit": "short",
           "color": {
             "mode": "palette-classic"
-          }
+          },
+          "decimals": 0
         },
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Preço atual"
-            },
-            "properties": [
-              {
-                "id": "unit",
-                "value": "currencyBRL"
-              }
-            ]
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      }
+    },
+    {
+      "id": 8,
+      "title": "Todos os produtos inativos",
+      "type": "table",
+      "description": "Mostra todos os inativos. Os que têm procura crescente aparecem primeiro; os demais continuam listados para avaliação.",
+      "gridPos": {
+        "x": 0,
+        "y": 26,
+        "w": 24,
+        "h": 10
+      },
+      "datasource": {
+        "type": "grafana-athena-datasource",
+        "uid": "tnf-athena"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSQL": "WITH ultima_semanal AS (\n  SELECT env, max(data_coleta) AS data_coleta\n  FROM tendencias_produtos_serie_semanal\n  WHERE env = '${env}'\n  GROUP BY env\n), serie_semanal AS (\n  SELECT s.produto_id,\n         CAST(date_parse(s.data_referencia, '%Y-%m-%d') AS timestamp) AS data,\n         s.interesse_relativo_referencia AS indice,\n         s.popularidade AS popularidade\n  FROM tendencias_produtos_serie_semanal s\n  JOIN ultima_semanal u ON s.env = u.env AND s.data_coleta = u.data_coleta\n  WHERE s.env = '${env}'\n), ultima_mensal AS (\n  SELECT env, max(data_coleta) AS data_coleta\n  FROM tendencias_produtos_serie\n  WHERE env = '${env}'\n  GROUP BY env\n), serie_mensal AS (\n  SELECT s.produto_id,\n         date_parse(concat(s.mes_referencia, '-01'), '%Y-%m-%d') AS data,\n         s.interesse_relativo_referencia AS indice,\n         s.popularidade AS popularidade\n  FROM tendencias_produtos_serie s\n  JOIN ultima_mensal u ON s.env = u.env AND s.data_coleta = u.data_coleta\n  WHERE s.env = '${env}' AND s.mes_parcial = false\n), serie AS (\n  SELECT produto_id, data, indice, popularidade FROM serie_semanal\n  UNION ALL\n  SELECT produto_id, data, indice, popularidade\n  FROM serie_mensal\n  WHERE NOT EXISTS (SELECT 1 FROM serie_semanal)\n), parametros AS (\n  SELECT $__timeFrom() AS inicio,\n         $__timeTo() AS fim,\n         date_add('day', CAST(date_diff('day', $__timeFrom(), $__timeTo()) / 2 AS bigint), $__timeFrom()) AS meio\n), medias AS (\n  SELECT s.produto_id,\n         avg(if(s.data >= p.inicio AND s.data <= p.fim, s.indice, NULL)) AS media_periodo,\n         avg(if(s.data >= p.inicio AND s.data < p.meio, s.indice, NULL)) AS media_inicio,\n         avg(if(s.data >= p.meio AND s.data <= p.fim, s.indice, NULL)) AS media_fim,\n         avg(if(s.data >= p.inicio AND s.data <= p.fim, s.popularidade, NULL)) AS busca_periodo,\n         avg(if(s.data >= p.inicio AND s.data < p.meio, s.popularidade, NULL)) AS busca_inicio,\n         avg(if(s.data >= p.meio AND s.data <= p.fim, s.popularidade, NULL)) AS busca_fim,\n         sum(if(s.data >= p.inicio AND s.data <= p.fim, 1, 0)) AS pontos_periodo,\n         sum(if(s.data >= p.inicio AND s.data < p.meio, 1, 0)) AS pontos_inicio,\n         sum(if(s.data >= p.meio AND s.data <= p.fim, 1, 0)) AS pontos_fim\n  FROM serie s\n  CROSS JOIN parametros p\n  GROUP BY s.produto_id\n), posicoes AS (\n  SELECT produto_id,\n         row_number() OVER (ORDER BY media_periodo DESC) AS posicao\n  FROM medias\n  WHERE media_periodo > 0\n)\nSELECT p.produto_nome AS \"Produto\",\n       r.posicao AS \"Posição geral\",\n       CASE\n         WHEN p.situacao <> 'Com dados' THEN 'Sem dados no Trends'\n         WHEN m.busca_periodo IS NULL THEN 'Sem dados neste período'\n         WHEN m.busca_periodo <= 0 THEN 'Sem procura no período'\n         ELSE 'Com procura'\n       END AS \"Busca no período\",\n       CASE\n         WHEN m.pontos_inicio < 2 OR m.pontos_fim < 2 OR m.busca_inicio IS NULL THEN 'Sem comparação'\n         WHEN m.busca_fim > m.busca_inicio THEN 'Em crescimento'\n         WHEN m.busca_fim < m.busca_inicio THEN 'Em queda'\n         ELSE 'Estável'\n       END AS \"Tendência\",\n       CASE\n         WHEN (CASE p.mes_pico\n           WHEN 1 THEN 'Janeiro' WHEN 2 THEN 'Fevereiro' WHEN 3 THEN 'Março'\n           WHEN 4 THEN 'Abril' WHEN 5 THEN 'Maio' WHEN 6 THEN 'Junho'\n           WHEN 7 THEN 'Julho' WHEN 8 THEN 'Agosto' WHEN 9 THEN 'Setembro'\n           WHEN 10 THEN 'Outubro' WHEN 11 THEN 'Novembro' WHEN 12 THEN 'Dezembro'\n           ELSE NULL END) IS NULL THEN 'Sem pico definido'\n         WHEN nullif(trim(coalesce(p.evento_associado, '')), '') IS NOT NULL\n           THEN concat((CASE p.mes_pico\n             WHEN 1 THEN 'Janeiro' WHEN 2 THEN 'Fevereiro' WHEN 3 THEN 'Março'\n             WHEN 4 THEN 'Abril' WHEN 5 THEN 'Maio' WHEN 6 THEN 'Junho'\n             WHEN 7 THEN 'Julho' WHEN 8 THEN 'Agosto' WHEN 9 THEN 'Setembro'\n             WHEN 10 THEN 'Outubro' WHEN 11 THEN 'Novembro' WHEN 12 THEN 'Dezembro'\n             ELSE NULL END), ' · ', p.evento_associado)\n         ELSE CASE p.mes_pico\n           WHEN 1 THEN 'Janeiro' WHEN 2 THEN 'Fevereiro' WHEN 3 THEN 'Março'\n           WHEN 4 THEN 'Abril' WHEN 5 THEN 'Maio' WHEN 6 THEN 'Junho'\n           WHEN 7 THEN 'Julho' WHEN 8 THEN 'Agosto' WHEN 9 THEN 'Setembro'\n           WHEN 10 THEN 'Outubro' WHEN 11 THEN 'Novembro' WHEN 12 THEN 'Dezembro'\n           ELSE NULL END\n       END AS \"Época de pico\"\nFROM vw_tendencias_produtos_atual p\nLEFT JOIN medias m ON m.produto_id = p.produto_id\nLEFT JOIN posicoes r ON r.produto_id = p.produto_id\nWHERE p.env = '${env}' AND NOT p.produto_ativo\nORDER BY CASE\n           WHEN m.pontos_inicio >= 2 AND m.pontos_fim >= 2\n                AND m.busca_fim > m.busca_inicio THEN 0\n           WHEN m.busca_periodo > 0 THEN 1\n           ELSE 2\n         END,\n         r.posicao NULLS LAST,\n         p.produto_nome",
+          "format": 1,
+          "connectionArgs": {
+            "region": "__default",
+            "catalog": "__default",
+            "database": "__default"
           },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Interesse médio (%)"
-            },
-            "properties": [
-              {
-                "id": "unit",
-                "value": "percent"
-              },
-              {
-                "id": "decimals",
-                "value": 1
-              }
-            ]
+          "datasource": {
+            "type": "grafana-athena-datasource",
+            "uid": "tnf-athena"
           },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Pico relativo (%)"
-            },
-            "properties": [
-              {
-                "id": "unit",
-                "value": "percent"
-              },
-              {
-                "id": "decimals",
-                "value": 1
-              }
-            ]
-          }
-        ]
+          "hide": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "decimals": 0
+        },
+        "overrides": []
       },
       "options": {
         "showHeader": true,
@@ -591,19 +569,72 @@
             "value": "prod"
           }
         ]
+      },
+      {
+        "type": "query",
+        "name": "produto_extra",
+        "label": "Adicionar produtos",
+        "description": "O gráfico mostra os 10 primeiros por padrão. Escolha itens adicionais para acompanhar a evolução deles.",
+        "hide": 0,
+        "datasource": {
+          "type": "grafana-athena-datasource",
+          "uid": "tnf-athena"
+        },
+        "query": "SELECT text, value\nFROM (\n  SELECT 'Nenhum adicional' AS text, '-1' AS value\n  UNION ALL\n  SELECT produto_nome AS text, CAST(produto_id AS varchar) AS value\n  FROM vw_tendencias_produtos_atual\n  WHERE env = '${env}' AND situacao = 'Com dados'\n)\nORDER BY text",
+        "definition": "SELECT text, value\nFROM (\n  SELECT 'Nenhum adicional' AS text, '-1' AS value\n  UNION ALL\n  SELECT produto_nome AS text, CAST(produto_id AS varchar) AS value\n  FROM vw_tendencias_produtos_atual\n  WHERE env = '${env}' AND situacao = 'Com dados'\n)\nORDER BY text",
+        "refresh": 1,
+        "sort": 0,
+        "regex": "",
+        "skipUrlSync": false,
+        "multi": true,
+        "includeAll": false,
+        "current": {
+          "selected": true,
+          "text": [
+            "Nenhum adicional"
+          ],
+          "value": [
+            "-1"
+          ]
+        },
+        "options": [
+          {
+            "selected": true,
+            "text": "Nenhum adicional",
+            "value": "-1"
+          }
+        ],
+        "queryValue": ""
       }
     ]
   },
   "time": {
-    "from": "now-1y",
+    "from": "now-90d",
     "to": "now"
   },
   "timepicker": {
-    "hidden": true
+    "hidden": false,
+    "quick_ranges": [
+      {
+        "display": "Últimos 90 dias",
+        "from": "now-90d",
+        "to": "now"
+      },
+      {
+        "display": "Últimos 6 meses",
+        "from": "now-180d",
+        "to": "now"
+      },
+      {
+        "display": "Último ano",
+        "from": "now-1y",
+        "to": "now"
+      }
+    ]
   },
   "timezone": "browser",
-  "title": "Tem na Festa | Produtos e Trends",
+  "title": "Tendências de busca dos produtos",
   "uid": "tnf-produtos-trends-demo",
   "version": 1,
-  "description": "Catálogo do sistema e interesse relativo no Google Trends."
+  "description": "Veja quais produtos ativos têm procura e quais inativos podem ser avaliados para reativação."
 }

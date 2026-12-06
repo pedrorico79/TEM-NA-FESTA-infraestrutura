@@ -61,6 +61,15 @@ locals {
       colunas    = local.colunas["tendencias_produtos_serie"]
       mapeamento = {}
     }
+    tendencias_produtos_serie_semanal = {
+      descricao  = "Produtos do sistema: interesse semanal por produto no Google Trends"
+      prefixo    = "datasets/tendencias_produtos/serie_semanal"
+      particoes  = local.env_coleta
+      template   = "env=$${env}/data_coleta=$${data_coleta}"
+      projecao   = merge(local.proj_env, local.proj_coleta)
+      colunas    = local.colunas["tendencias_produtos_serie_semanal"]
+      mapeamento = {}
+    }
     tendencias_produtos_rejeicoes = {
       descricao  = "Produtos do sistema: rejeições e avisos (Sem dados suficientes)"
       prefixo    = "datasets/tendencias_produtos/rejeicoes"

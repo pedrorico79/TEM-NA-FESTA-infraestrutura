@@ -7,7 +7,7 @@ WITH ultima AS (
   GROUP BY env
 )
 SELECT
-  c.env, c.data_coleta, c.produto_id, c.produto_nome, c.produto_ativo, c.preco_venda,
+  c.env, c.data_coleta, c.produto_id, c.produto_nome, c.termo_trends, c.produto_ativo, c.preco_venda,
   r.termo_referencia,
   r.popularidade_media, r.popularidade_pico, r.mes_pico, r.fator_sazonalidade,
   r.tipo_feriado_pico, r.evento_associado,

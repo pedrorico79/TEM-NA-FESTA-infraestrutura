@@ -1,6 +1,6 @@
 # Dicionário de dados do Tem Na Festa
 
-Fonte única e versionada do dicionário de dados (spec 10, seção 10; DA6). Cobre a coleta dos produtos ativos e inativos do sistema com o Google Trends, as tabelas Glue/Athena do bronze e o banco MySQL. A coleta lê os produtos não deletados pela API do backend e envia `produto_nome` como termo de busca. A base POF/IBGE ("aquisição alimentar por unidade da federação") saiu da coleta em 19/11/2026 (spec 10, DA8).
+Fonte única e versionada do dicionário de dados (spec 10, seção 10; DA6). Cobre a coleta dos produtos ativos e inativos do sistema com o Google Trends, as tabelas Glue/Athena do bronze e o banco MySQL. A coleta lê os produtos não deletados pela API do backend e consulta `produto_nome`; se um nome iniciado por `Cento de` não tiver dados, tenta os sabores sem o prefixo. Sabores separados por `/`, vírgula ou `e` são consultados individualmente e, se mais de um retornar dados, `termo_trends` registra aquele de maior interesse relativo médio. A base POF/IBGE ("aquisição alimentar por unidade da federação") saiu da coleta em 19/11/2026 (spec 10, DA8).
 
 O `make dict` (`scripts/check-dictionary.sh`, na branch `develop`) confere este arquivo com o script do banco na tag `db_schema_ref`, com as colunas das tabelas do Glue (`analytics/tabelas.json`) e com os campos do arquivo bruto da coleta. Ele recusa tabela ou coluna faltando, sobrando ou com tipo diferente (D12). Por isso as tabelas abaixo seguem um formato fixo: o título de cada uma traz o nome entre crases e a primeira coluna traz o nome do campo entre crases.
 
@@ -11,11 +11,11 @@ O `make dict` (`scripts/check-dictionary.sh`, na branch `develop`) confere este 
 A Lambda `tnf-<env>-tendencias` (módulo `datasets` do ambiente) busca os produtos ativos e inativos não deletados no backend e grava uma carga completa por ambiente e data de coleta, toda segunda-feira às 09:00 de São Paulo (`dataset_schedule`) ou pelo `infra dataset run <env>`. A coleta local gera o mesmo layout sob `arquivos-gerados/datasets/tendencias_produtos/`; na AWS, os arquivos vão para o bucket bronze.
 
 ```text
-datasets/tendencias_produtos/{bruto,resumo,serie,catalogo,rejeicoes}/env={env}/data_coleta=AAAA-MM-DD/
+datasets/tendencias_produtos/{bruto,resumo,serie,serie_semanal,catalogo,rejeicoes}/env={env}/data_coleta=AAAA-MM-DD/
 monitoramento/{execucoes,eventos}/env={env}/year=AAAA/month=MM/day=DD/
 ```
 
-O CSV bruto (`tendencias_produtos_sistema.csv`) é UTF-8 com BOM, separador `;` e fim de linha `\r\n`. Os JSON Lines têm um objeto por linha. O termo de busca é `produto_nome` exatamente como cadastrado no sistema; não há coluna separada `termo_trends`.
+O CSV bruto (`tendencias_produtos_sistema.csv`) é UTF-8 com BOM, separador `;` e fim de linha `\r\n`. Os JSON Lines têm um objeto por linha. A coleta tenta primeiro `produto_nome`; se ele começar com `Cento de` e vier sem dados, tenta os sabores sem esse prefixo. Sabores separados por `/`, vírgula ou `e` são consultados individualmente. `termo_trends` registra o termo escolhido para a série.
 
 ### `tendencias_produtos.bruto`
 
@@ -24,7 +24,8 @@ Uma linha por produto com dados suficientes no Trends. As colunas mensais `AAAA-
 | Campo | Papel | Tipo | Tamanho | Obrigatório | Domínio e regra de validação | Exemplo real | Descrição | Chave | Sensibilidade |
 |---|---|---|---|---|---|---|---|---|---|
 | `produto_id` | Chave do produto | inteiro | 10 | sim | ID do produto retornado pela API; não nulo e sem repetição | 12 | Identificador do produto no sistema | PK (com `data_coleta`); FK → `tem_na_festa.produto.id` | interna |
-| `produto_nome` | Nome e termo de busca | texto | 100 | sim | Nome do produto não deletado, sem espaços nas pontas; enviado ao Trends sem canonicalização | Bolo de pote | Nome cadastrado no sistema e termo pesquisado | | interna |
+| `produto_nome` | Nome do produto | texto | 100 | sim | Nome do produto não deletado, sem espaços nas pontas | Bolo de pote | Nome cadastrado no sistema | | interna |
+| `termo_trends` | Termo consultado | texto | 100 | sim | Nome cadastrado; para `Cento de <doce>` sem dados, usa o termo alternativo escolhido pelo maior interesse relativo médio | Beijinho | Termo do Google Trends que gerou a série | | interna |
 | `preco_venda` | Preço cadastrado | decimal | 10,2 | não | Numérico quando fornecido; pode ser nulo | 12.50 | Preço informado pela API | | interna |
 | `data_coleta` | Data da coleta | data | 10 | sim | `YYYY-MM-DD`, fuso de São Paulo | 2026-11-19 | Data de execução; vira a partição `data_coleta` no bronze | | interna |
 | `AAAA-MM` (12 colunas) | Popularidade mensal | decimal | 5,2 | não | Índice de 0 a 100; célula vazia se não houver observação no mês | 44.0 | Média mensal do Google Trends | | pública |
@@ -37,7 +38,7 @@ Uma linha por produto com dados suficientes no Trends. As colunas mensais `AAAA-
 
 ### `resumo.jsonl`
 
-Uma linha JSON por produto e coleta. Contém os campos fixos do CSV bruto, exceto as 12 colunas mensais. Inclui `produto_ativo`, `termo_referencia` e as métricas relativas entre produto e referência. Produtos sem dados suficientes no Trends ficam fora do resumo e são registrados como aviso em `rejeicoes.jsonl`.
+Uma linha JSON por produto e coleta. Contém os campos fixos do CSV bruto, exceto as 12 colunas mensais. Inclui `produto_ativo`, `termo_trends`, `termo_referencia` e as métricas relativas entre produto e as referências comuns. Produtos sem dados suficientes no Trends ficam fora do resumo e são registrados como aviso em `rejeicoes.jsonl`.
 
 ### `serie.jsonl`
 
@@ -46,15 +47,32 @@ Uma linha JSON por produto e mês de referência; até 12 linhas por produto e c
 | Campo | Tipo | Tamanho | Obrigatório | Domínio e regra de validação | Exemplo | Descrição |
 |---|---|---|---|---|---|---|
 | `produto_id` | inteiro | 10 | sim | ID do produto retornado pela API | 12 | Relaciona ao produto do resumo |
+| `termo_trends` | texto | 100 | sim | Termo escolhido pelo maior interesse relativo médio entre as alternativas que retornaram dados | Beijinho | Termo pesquisado no Trends para esta série |
 | `produto_ativo` | booleano | — | sim | Status devolvido pelo backend | false | Indica se o produto está ativo no catálogo |
-| `termo_referencia` | texto | 100 | sim | Referência comum dos lotes | Bolo de Chocolate | Termo comparador do Trends |
+| `termo_referencia` | texto | 100 | sim | Conjunto de referências comuns dos lotes | Brigadeiro + Brownie | Termos comparadores do Trends |
 | `mes_referencia` | texto | 7 | sim | `YYYY-MM`, em ordem cronológica | 2026-10 | Mês da observação |
 | `popularidade` | decimal ou nulo | 5,2 | não | Índice de 0 a 100; nulo sem observação no mês | 44.0 | Média mensal do Trends |
-| `interesse_relativo_referencia` | decimal ou nulo | 8,2 | não | Índice produto/referência × 100 | 179.77 | Índice comparável entre lotes |
+| `interesse_relativo_referencia` | decimal ou nulo | 8,2 | não | Índice produto/média geométrica das referências × 100 | 179.77 | Índice comparável entre lotes |
 | `mes_parcial` | booleano | — | sim | `true` no mês corrente; `false` nos anteriores | true | Indica mês incompleto |
 | `data_coleta` | data | 10 | sim | `YYYY-MM-DD`, fuso de São Paulo | 2026-11-19 | Versão da coleta |
 
 Chave lógica da série: `produto_id` + `mes_referencia` + `data_coleta`.
+
+### `serie_semanal.jsonl`
+
+Uma linha por produto e semana retornada pelo Google Trends; em geral, até 52 linhas por produto e coleta. A série mensal continua sendo usada para as métricas sazonais; esta série alimenta o gráfico de evolução em intervalos curtos e longos.
+
+| Campo | Tipo | Tamanho | Obrigatório | Domínio e regra de validação | Exemplo | Descrição |
+|---|---|---|---|---|---|---|
+| `produto_id` | inteiro | 10 | sim | ID do produto retornado pela API | 12 | Relaciona ao produto do resumo |
+| `produto_nome` | texto | 100 | sim | Nome cadastrado no sistema | Brigadeiro | Produto do catálogo |
+| `termo_trends` | texto | 100 | sim | Termo que gerou a série | Brigadeiro | Consulta feita ao Trends |
+| `produto_ativo` | booleano | — | sim | Status devolvido pelo backend | true | Estado no catálogo |
+| `termo_referencia` | texto | 100 | sim | Conjunto de referências comuns dos lotes | Brigadeiro + Brownie | Termos comparadores |
+| `data_referencia` | texto | 10 | sim | `YYYY-MM-DD` da observação semanal | 2026-11-29 | Data da semana retornada pelo Trends |
+| `popularidade` | decimal ou nulo | 5,2 | não | Índice de 0 a 100 | 42.0 | Popularidade semanal do Trends |
+| `interesse_relativo_referencia` | decimal ou nulo | 8,2 | não | Índice produto/média geométrica das referências × 100 | 179.77 | Índice relativo comparável entre lotes |
+| `data_coleta` | data | 10 | sim | `YYYY-MM-DD`, fuso de São Paulo | 2026-12-05 | Versão da coleta; partição bronze |
 
 ### `rejeicoes.jsonl`
 
@@ -62,7 +80,7 @@ Uma linha JSON por validação ou aviso. Campos: `produto_id` (inteiro ou nulo),
 
 ### `catalogo.jsonl` e `monitoramento/`
 
-`catalogo.jsonl` preserva todos os produtos não deletados, inclusive inativos e sem dados suficientes no Trends. Campos: `produto_id`, `produto_nome`, `produto_ativo`, `preco_venda` e partição `data_coleta`. Na AWS, `monitoramento/execucoes` guarda uma linha por invocação da Lambda (início/fim, status, duração e contagens); `monitoramento/eventos` guarda nível, etapa, mensagem e timestamp de cada evento. Ambos usam partições `env`, `year`, `month` e `day`.
+`catalogo.jsonl` preserva todos os produtos não deletados, inclusive inativos e sem dados suficientes no Trends. Campos: `produto_id`, `produto_nome`, `termo_trends`, `produto_ativo`, `preco_venda` e partição `data_coleta`. Para itens sem série, `termo_trends` lista as alternativas tentadas. Na AWS, `monitoramento/execucoes` guarda uma linha por invocação da Lambda (início/fim, status, duração e contagens); `monitoramento/eventos` guarda nível, etapa, mensagem e timestamp de cada evento. Ambos usam partições `env`, `year`, `month` e `day`.
 
 Os JSONL de monitoramento armazenam a execução AWS e seus eventos sem credenciais.
 
@@ -77,18 +95,19 @@ Produtos com dados no Trends por coleta; partições `env` e `data_coleta`. A vi
 | Campo | Tipo | Tamanho | Obrigatório | Domínio e regra de validação | Exemplo real | Descrição | Chave | Sensibilidade |
 |---|---|---|---|---|---|---|---|---|
 | `produto_id` | int | 10 | sim | `produto.id` do banco, único por coleta | 12 | Produto do sistema | PK (com `env` e `data_coleta`); FK → `tem_na_festa.produto.id` | interna |
-| `produto_nome` | string | 100 | sim | `produto.nome`, sem espaços nas pontas | Bolo de pote | Termo pesquisado no Trends | | interna |
+| `produto_nome` | string | 100 | sim | `produto.nome`, sem espaços nas pontas | Bolo de pote | Nome cadastrado no sistema | | interna |
+| `termo_trends` | string | 100 | sim | Nome cadastrado ou alternativa sem `Cento de` escolhida pelo maior interesse relativo médio | Beijinho | Termo consultado no Trends que gerou a série | | interna |
 | `produto_ativo` | boolean | 1 | sim | Status devolvido pelo backend | true | Estado do produto no catálogo | | interna |
 | `preco_venda` | double | 10,2 | não | Maior ou igual a zero | 12.5 | Preço cadastrado | | interna |
-| `termo_referencia` | string | 100 | sim | Referência comum dos lotes | Bolo de Chocolate | Termo comparador para os índices relativos | | pública |
+| `termo_referencia` | string | 100 | sim | Conjunto de referências comuns dos lotes | Brigadeiro + Brownie | Termos comparadores para os índices relativos | | pública |
 | `popularidade_media` | double | 5,2 | sim | Maior ou igual a zero | 31.4 | Média mensal | | pública |
 | `popularidade_pico` | double | 5,2 | sim | 0 a 100 | 100.0 | Pico mensal | | pública |
 | `mes_pico` | int | 2 | não | 1 a 12 | 12 | Mês do pico | | pública |
 | `fator_sazonalidade` | double | 5,2 | não | Maior que zero; vazio com média zero | 3.18 | Pico ÷ média | | pública |
 | `tipo_feriado_pico` | string | 30 | sim | `Sazonalidade Comercial` | Sazonalidade Comercial | Tipo do evento | | pública |
 | `evento_associado` | string | 60 | não | Calendário comercial da seção 1 | Festas de Fim de Ano / Natal | Evento do mês do pico | | pública |
-| `interesse_relativo_referencia_media` | double | 8,2 | não | Média mensal de produto/referência × 100 | 179.77 | Índice relativo médio entre lotes | | pública |
-| `interesse_relativo_referencia_pico` | double | 8,2 | não | Máximo mensal de produto/referência × 100 | 208.92 | Pico do índice relativo entre lotes | | pública |
+| `interesse_relativo_referencia_media` | double | 8,2 | não | Média mensal de produto/média geométrica das referências × 100 | 179.77 | Índice relativo médio entre lotes | | pública |
+| `interesse_relativo_referencia_pico` | double | 8,2 | não | Máximo mensal de produto/média geométrica das referências × 100 | 208.92 | Pico do índice relativo entre lotes | | pública |
 
 ### `tnf_bronze.tendencias_produtos_serie`
 
@@ -97,12 +116,28 @@ Formato longo da base dos produtos; partições `env` e `data_coleta`.
 | Campo | Tipo | Tamanho | Obrigatório | Domínio e regra de validação | Exemplo real | Descrição | Chave | Sensibilidade |
 |---|---|---|---|---|---|---|---|---|
 | `produto_id` | int | 10 | sim | `produto.id` do banco | 12 | Produto do sistema | PK (com `mes_referencia`, `env` e `data_coleta`) | interna |
+| `termo_trends` | string | 100 | sim | Termo escolhido pelo maior interesse relativo médio entre as alternativas com dados | Beijinho | Termo consultado no Trends | | interna |
 | `produto_ativo` | boolean | 1 | sim | Status devolvido pelo backend | false | Estado do produto no catálogo | | interna |
-| `termo_referencia` | string | 100 | sim | Referência comum dos lotes | Bolo de Chocolate | Termo comparador para os índices relativos | | pública |
+| `termo_referencia` | string | 100 | sim | Conjunto de referências comuns dos lotes | Brigadeiro + Brownie | Termos comparadores para os índices relativos | | pública |
 | `mes_referencia` | string | 7 | sim | `YYYY-MM`, os últimos 12 meses | 2026-10 | Mês da popularidade | PK | pública |
 | `popularidade` | double | 5,2 | não | 0 a 100; vazio sem dado no mês | 44.0 | Popularidade média do mês | | pública |
-| `interesse_relativo_referencia` | double | 8,2 | não | Índice produto/referência × 100 | 179.77 | Índice relativo comparável entre lotes | | pública |
+| `interesse_relativo_referencia` | double | 8,2 | não | Índice produto/média geométrica das referências × 100 | 179.77 | Índice relativo comparável entre lotes | | pública |
 | `mes_parcial` | boolean | 1 | sim | `true` só no mês corrente | true | Mês ainda incompleto na coleta | | interna |
+
+### `tnf_bronze.tendencias_produtos_serie_semanal`
+
+Série semanal do Google Trends para cada coleta; partições `env` e `data_coleta`. Usada no gráfico de evolução para que períodos de 90 dias exibam vários pontos em vez de apenas médias mensais.
+
+| Campo | Tipo | Tamanho | Obrigatório | Domínio e regra de validação | Exemplo real | Descrição | Chave | Sensibilidade |
+|---|---|---|---|---|---|---|---|---|
+| `produto_id` | int | 10 | sim | `produto.id` do banco | 12 | Produto do sistema | PK (com `data_referencia`, `env` e `data_coleta`) | interna |
+| `produto_nome` | string | 100 | sim | Nome cadastrado no sistema | Brigadeiro | Produto do catálogo | | interna |
+| `termo_trends` | string | 100 | sim | Termo consultado | Brigadeiro | Busca que gerou a série | | interna |
+| `produto_ativo` | boolean | 1 | sim | Status devolvido pelo backend | true | Estado do produto no catálogo | | interna |
+| `termo_referencia` | string | 100 | sim | Conjunto de referências comuns dos lotes | Brigadeiro + Brownie | Termos comparadores para o índice relativo | | pública |
+| `data_referencia` | string | 10 | sim | `YYYY-MM-DD`, ordem cronológica | 2026-11-29 | Data da observação semanal | PK | pública |
+| `popularidade` | double | 5,2 | não | 0 a 100 | 42.0 | Popularidade semanal nativa do Trends | | pública |
+| `interesse_relativo_referencia` | double | 8,2 | não | Índice produto/média geométrica das referências × 100 | 179.77 | Índice relativo comparável entre lotes | | pública |
 
 ### `tnf_bronze.tendencias_produtos_catalogo`
 
@@ -111,7 +146,8 @@ Inventário completo de produtos não deletados, incluindo ativos e inativos; pa
 | Campo | Tipo | Obrigatório | Descrição |
 |---|---|---|---|
 | `produto_id` | int | sim | ID do produto na API |
-| `produto_nome` | string | sim | Nome cadastrado e termo consultado |
+| `produto_nome` | string | sim | Nome cadastrado no sistema |
+| `termo_trends` | string | sim | Termo selecionado no Trends; se não houver dados, lista os sabores alternativos tentados |
 | `produto_ativo` | boolean | sim | Estado do produto no sistema |
 | `preco_venda` | double | não | Preço cadastrado |
 
@@ -309,7 +345,7 @@ erDiagram
 | Campo | Tipo | Tamanho | Obrigatório | Domínio e regra de validação | Exemplo real | Descrição | Chave | Sensibilidade |
 |---|---|---|---|---|---|---|---|---|
 | `id` | BIGINT | 19 | sim | Gerado pelo banco | 12 | Identificador; é o `produto_id` da base dos produtos | PK | interna |
-| `nome` | VARCHAR(100) | 100 | sim | Texto; termo pesquisado no Trends | Bolo de pote | Nome do produto | | interna |
+| `nome` | VARCHAR(100) | 100 | sim | Nome do produto cadastrado no sistema | Bolo de pote | Nome do produto | | interna |
 | `descricao` | TEXT | 65535 | não | Texto livre | Bolo de chocolate com brigadeiro | Descrição | | interna |
 | `preco_venda` | DECIMAL(10,2) | 10,2 | sim | Maior ou igual a zero | 12.50 | Preço | | interna |
 | `is_ativo` | BOOLEAN | 1 | não | Padrão verdadeiro; só ativos vão para a coleta | 1 | Produto ativo | | interna |
