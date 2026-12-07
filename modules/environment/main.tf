@@ -126,20 +126,30 @@ locals {
 locals {
   db_app_username       = "tnf_app"         # nome fixo do usuário da aplicação (05, A1)
   db_messaging_username = "tnf_notificacao" # usuário do microsserviço no schema dele (E8)
+  grafana_assets_dir    = abspath("${path.module}/../../stacks/grafana")
+  grafana_config_revision = substr(sha256(join("\n", [
+    for f in sort(fileset(local.grafana_assets_dir, "**")) : "${f}:${filesha256("${local.grafana_assets_dir}/${f}")}" if !endswith(f, "README.md")
+  ])), 0, 12)
 
   restoring_from_snapshot = var.db_snapshot_identifier != null
 
   stack_env = {
-    IMAGE_FRONTEND     = "${var.dockerhub_namespace}/tnf-frontend:${var.image_tags.frontend}"
-    IMAGE_BACKEND      = "${var.dockerhub_namespace}/tnf-backend:${var.image_tags.backend}"
-    IMAGE_MESSAGING    = "${var.dockerhub_namespace}/tnf-messaging:${var.image_tags.messaging}"
-    REPLICAS_FRONTEND  = tostring(var.service_replicas.frontend)
-    REPLICAS_BACKEND   = tostring(var.service_replicas.backend)
-    REPLICAS_MESSAGING = tostring(var.service_replicas.messaging)
-    DB_ENDPOINT        = module.database.endpoint
-    DB_NAME            = var.db_name
-    DB_USER            = local.db_app_username
-    MESSAGING_PORT     = var.messaging_port == null ? "" : tostring(var.messaging_port)
+    IMAGE_FRONTEND          = "${var.dockerhub_namespace}/tnf-frontend:${var.image_tags.frontend}"
+    IMAGE_BACKEND           = "${var.dockerhub_namespace}/tnf-backend:${var.image_tags.backend}"
+    IMAGE_MESSAGING         = "${var.dockerhub_namespace}/tnf-messaging:${var.image_tags.messaging}"
+    IMAGE_GRAFANA           = "grafana/grafana:13.3.1"
+    AWS_REGION              = var.region
+    REPLICAS_FRONTEND       = tostring(var.service_replicas.frontend)
+    REPLICAS_BACKEND        = tostring(var.service_replicas.backend)
+    REPLICAS_MESSAGING      = tostring(var.service_replicas.messaging)
+    REPLICAS_GRAFANA        = tostring(var.grafana_replicas)
+    GRAFANA_CONFIG_REVISION = local.grafana_config_revision
+    GRAFANA_NODE_INDEX      = tostring(var.app_node_count)
+    GRAFANA_ROOT_URL        = "http://${module.alb.dns_name}/grafana/"
+    DB_ENDPOINT             = module.database.endpoint
+    DB_NAME                 = var.db_name
+    DB_USER                 = local.db_app_username
+    MESSAGING_PORT          = var.messaging_port == null ? "" : tostring(var.messaging_port)
     # Limites de login do backend (03, seção 3.4): sempre preenchidos.
     LOGIN_MAX_POR_CONTA    = tostring(var.login_limits.max_por_conta)
     LOGIN_MAX_POR_IP       = tostring(var.login_limits.max_por_ip)
@@ -273,9 +283,11 @@ module "datasets" {
 module "alb" {
   source = "../alb"
 
-  name_prefix       = local.prefix
-  vpc_id            = module.network.vpc_id
-  subnet_ids        = module.network.subnet_ids["public"]
-  security_group_id = module.security.security_group_ids["alb"]
-  web_instance_ids  = { for k, n in module.compute.nodes : k => n.id if startswith(k, "web-") }
+  name_prefix         = local.prefix
+  vpc_id              = module.network.vpc_id
+  subnet_ids          = module.network.subnet_ids["public"]
+  security_group_id   = module.security.security_group_ids["alb"]
+  web_instance_ids    = { for k, n in module.compute.nodes : k => n.id if startswith(k, "web-") }
+  grafana_instance_id = var.grafana_replicas > 0 ? module.compute.nodes["app-${var.app_node_count}"].id : null
+  grafana_enabled     = var.grafana_replicas > 0
 }

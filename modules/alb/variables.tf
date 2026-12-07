@@ -22,3 +22,14 @@ variable "web_instance_ids" {
   description = "Nós web: chave estável (web-1, web-2...) => ID da instância. Todos entram no target group, pelo routing mesh do Swarm (02, seção 5)."
   type        = map(string)
 }
+
+variable "grafana_instance_id" {
+  description = "ID do último nó app, alvo direto do ALB para o Grafana; null quando desabilitado."
+  type        = string
+  nullable    = true
+}
+
+variable "grafana_enabled" {
+  description = "Se o target do Grafana deve ser criado."
+  type        = bool
+}

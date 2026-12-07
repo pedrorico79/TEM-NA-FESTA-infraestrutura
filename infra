@@ -440,7 +440,7 @@ tf_env_init() {
 # ssh_cidr_args <env> <ip>: -var com o IP atual, se admin_ssh_cidrs estiver vazia.
 ssh_cidr_args() {
   local env="$1" ip="$2" fixed current
-  SSH_VAR=()
+  SSH_VAR=""
   fixed="$(sed -n -E 's/^[[:space:]]*admin_ssh_cidrs[[:space:]]*=[[:space:]]*\[(.*)\].*/\1/p' "$INFRA_ROOT/envs/$env/terraform.tfvars" | tr -d '" ')"
   if [[ -n "$fixed" ]]; then
     say_info "admin_ssh_cidrs está preenchida no terraform.tfvars: o infra não altera o IP autorizado (03, seção 3.6)."
@@ -456,7 +456,7 @@ ssh_cidr_args() {
   if [[ -n "$current" && "$current" != "$ip/32" ]]; then
     say_warn "o IP autorizado no bastion mudará de $current para $ip/32."
   fi
-  SSH_VAR=(-var="admin_ssh_cidrs=[\"$ip/32\"]")
+  SSH_VAR="-var=admin_ssh_cidrs=[\"$ip/32\"]"
 }
 
 # ensure_artifacts_bucket <env>: cria o bucket de artefatos com o AWS CLI (08, H23).
@@ -520,26 +520,30 @@ cmd_env() {
   local tf_args=(-input=false -var-file="$INFRA_ROOT/envs/$env/terraform.tfvars")
 
   # Snapshot do banco: só em ambiente novo (04, seção 3, passo 7; 05, B2).
-  local snap_var=()
+  local snap_var=""
   if [[ "$op" != down ]]; then
     local chosen
     chosen="$("$INFRA_ROOT/scripts/snapshots.sh" choose "$env" "$snapshot")"
     if [[ -n "$chosen" ]]; then
-      snap_var=(-var="db_snapshot_identifier=$chosen")
+      snap_var="-var=db_snapshot_identifier=$chosen"
     fi
   fi
 
   case "$op" in
     plan)
       ssh_cidr_args "$env" "$ip"
+      if [[ -n "$SSH_VAR" ]]; then tf_args+=("$SSH_VAR"); fi
+      if [[ -n "$snap_var" ]]; then tf_args+=("$snap_var"); fi
       echo "== terraform plan ($env)"
-      terraform -chdir="$TF_DIR" plan "${tf_args[@]}" "${SSH_VAR[@]}" "${snap_var[@]}" || die "$EXIT_UNEXPECTED" "o terraform plan falhou; veja a mensagem acima."
+      terraform -chdir="$TF_DIR" plan "${tf_args[@]}" || die "$EXIT_UNEXPECTED" "o terraform plan falhou; veja a mensagem acima."
       ;;
     up)
       ssh_cidr_args "$env" "$ip"
+      if [[ -n "$SSH_VAR" ]]; then tf_args+=("$SSH_VAR"); fi
+      if [[ -n "$snap_var" ]]; then tf_args+=("$snap_var"); fi
       ensure_artifacts_bucket "$env"
       echo "== terraform apply ($env)"
-      terraform -chdir="$TF_DIR" apply -auto-approve "${tf_args[@]}" "${SSH_VAR[@]}" "${snap_var[@]}" ||
+      terraform -chdir="$TF_DIR" apply -auto-approve "${tf_args[@]}" ||
         die "$EXIT_UNEXPECTED" "o terraform apply falhou; veja a mensagem acima. Corrija e rode 'infra up $env' de novo (é idempotente)."
       wait_env "$env"
       ;;
@@ -562,18 +566,21 @@ cmd_env() {
 
 # wait_env <env>: espera os nós e a convergência (04, seção 8) e mostra o acesso.
 wait_env() {
-  local env="$1" nodes bastion_ip prefix bastion="-" alb
+  local env="$1" nodes bastion_ip prefix bastion="-" alb grafana
   nodes="$(terraform -chdir="$TF_DIR" output -json node_ips | jq -r 'keys | join(",")')"
   bastion_ip="$(terraform -chdir="$TF_DIR" output -raw bastion_public_ip 2>/dev/null || true)"
   prefix="$(terraform -chdir="$TF_DIR" output -raw name_prefix)"
   alb="$(terraform -chdir="$TF_DIR" output -raw alb_dns_name 2>/dev/null || true)"
+  grafana="$(terraform -chdir="$TF_DIR" output -raw grafana_url 2>/dev/null || true)"
   [[ "$alb" == null ]] && alb=""
+  [[ "$grafana" == null ]] && grafana=""
   [[ -n "$bastion_ip" && "$bastion_ip" != null ]] && bastion="$prefix-bastion"
   echo "== acompanhando a subida (até 25 minutos)"
   "$INFRA_ROOT/scripts/wait-ready.sh" "$env" "$BUCKET" "$REGION" "$nodes" "$bastion"
   [[ -n "$alb" ]] && wait_alb "$env" "http://$alb/"
   echo
   [[ -n "$alb" ]] && echo "Sistema: http://$alb/"
+  [[ -n "$grafana" ]] && echo "Grafana: $grafana"
   if [[ "$bastion" != "-" ]]; then
     echo "Bastion: $bastion_ip"
     echo "SSH:     infra ssh $env app-1   (ou infra ssh $env para o bastion)"
@@ -942,7 +949,7 @@ cmd_dataset() {
     die "$EXIT_PRECONDITION" "não foi possível invocar $D_FUNCTION: $(tail -n 1 "$out.err"). Ela existe? (datasets_enabled = true e infra up $target)"
   jq -r '"  status:     \(.status)",
          "  data:       \(.data_coleta)",
-         (if .status == "ok" then "  produtos:   \(.produtos)" else "  motivo:     \(.motivo)" end),
+         (if .status == "ok" then "  produtos:   \(.produtos_com_dados) com dados de \(.produtos_catalogo) do sistema" else "  motivo:     \(.motivo)" end),
          "  rejeições:  \(.rejeicoes)",
          (.chaves[]? | "  gravado:    \(.)")' "$out" 2>/dev/null || cat "$out"
   if [[ "$(jq -r .status "$out" 2>/dev/null)" == ok ]]; then

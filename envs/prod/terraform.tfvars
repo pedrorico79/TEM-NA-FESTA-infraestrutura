@@ -22,6 +22,7 @@ service_replicas = {
   backend   = 2
   messaging = 1
 }
+grafana_replicas = 1
 image_tags = {
   frontend  = "prod"
   backend   = "prod"
@@ -48,5 +49,5 @@ messaging_db_schema_path     = "src/main/resources/db/migration/V1__create_initi
 
 # Coleta semanal dos produtos do sistema e Google Trends.
 datasets_enabled = true
-dataset_ref      = "v1.0.2"
+dataset_ref      = "v1.0.11"
 dataset_schedule = "cron(0 12 ? * MON *)"

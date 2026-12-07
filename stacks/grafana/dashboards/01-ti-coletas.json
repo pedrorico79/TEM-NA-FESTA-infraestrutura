@@ -1,0 +1,690 @@
+{
+  "__requires": [
+    {
+      "type": "grafana",
+      "id": "grafana",
+      "name": "Grafana",
+      "version": "11.6.11"
+    },
+    {
+      "type": "datasource",
+      "id": "yesoreyeram-infinity-datasource",
+      "name": "Infinity",
+      "version": "4.1.6"
+    }
+  ],
+  "annotations": {
+    "list": []
+  },
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 0,
+  "id": null,
+  "links": [],
+  "liveNow": false,
+  "panels": [
+    {
+      "id": 2,
+      "title": "Coletas no período",
+      "type": "stat",
+      "description": "Quantidade de execuções iniciadas dentro do intervalo selecionado.",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 5,
+        "h": 4
+      },
+      "datasource": {
+        "type": "grafana-athena-datasource",
+        "uid": "tnf-athena"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSQL": "SELECT count(*) AS coletas\nFROM monitoramento_execucoes\nWHERE env = '${env}'\n  AND year BETWEEN year($__timeFrom()) AND year($__timeTo())\n  AND (year > year($__timeFrom()) OR month >= month($__timeFrom()))\n  AND (year < year($__timeTo()) OR month <= month($__timeTo()))\n  AND $__timeFilter(from_iso8601_timestamp(inicio))",
+          "format": 1,
+          "connectionArgs": {
+            "region": "__default",
+            "catalog": "__default",
+            "database": "__default"
+          },
+          "datasource": {
+            "type": "grafana-athena-datasource",
+            "uid": "tnf-athena"
+          },
+          "hide": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 4,
+      "title": "Coletas com falha",
+      "type": "stat",
+      "description": "Quantidade de coletas que terminaram com status de falha no intervalo selecionado; não é a quantidade de mensagens de erro.",
+      "gridPos": {
+        "x": 5,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "grafana-athena-datasource",
+        "uid": "tnf-athena"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSQL": "SELECT coalesce(sum(if(lower(status) <> 'ok', 1, 0)), 0) AS coletas_com_falha\nFROM monitoramento_execucoes\nWHERE env = '${env}'\n  AND year BETWEEN year($__timeFrom()) AND year($__timeTo())\n  AND (year > year($__timeFrom()) OR month >= month($__timeFrom()))\n  AND (year < year($__timeTo()) OR month <= month($__timeTo()))\n  AND $__timeFilter(from_iso8601_timestamp(inicio))",
+          "format": 1,
+          "connectionArgs": {
+            "region": "__default",
+            "catalog": "__default",
+            "database": "__default"
+          },
+          "datasource": {
+            "type": "grafana-athena-datasource",
+            "uid": "tnf-athena"
+          },
+          "hide": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 3,
+      "title": "Duração média (min)",
+      "type": "stat",
+      "description": "Média do tempo das execuções iniciadas dentro do intervalo selecionado.",
+      "gridPos": {
+        "x": 11,
+        "y": 0,
+        "w": 5,
+        "h": 4
+      },
+      "datasource": {
+        "type": "grafana-athena-datasource",
+        "uid": "tnf-athena"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSQL": "SELECT round(avg(duracao_segundos) / 60.0, 1) AS duracao_media_minutos\nFROM monitoramento_execucoes\nWHERE env = '${env}'\n  AND year BETWEEN year($__timeFrom()) AND year($__timeTo())\n  AND (year > year($__timeFrom()) OR month >= month($__timeFrom()))\n  AND (year < year($__timeTo()) OR month <= month($__timeTo()))\n  AND $__timeFilter(from_iso8601_timestamp(inicio))",
+          "format": 1,
+          "connectionArgs": {
+            "region": "__default",
+            "catalog": "__default",
+            "database": "__default"
+          },
+          "datasource": {
+            "type": "grafana-athena-datasource",
+            "uid": "tnf-athena"
+          },
+          "hide": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "m",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
+          },
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 6,
+      "title": "Avisos",
+      "type": "stat",
+      "description": "Avisos não resolvidos no intervalo. Tentativas recuperadas e buscas alternativas bem-sucedidas ficam ocultas.",
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "grafana-athena-datasource",
+        "uid": "tnf-athena"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSQL": "WITH eventos AS (\n  SELECT e.nivel\n  FROM monitoramento_eventos e\n  WHERE e.env = '${env}'\n  AND e.year BETWEEN year($__timeFrom()) AND year($__timeTo())\n  AND (e.year > year($__timeFrom()) OR e.month >= month($__timeFrom()))\n  AND (e.year < year($__timeTo()) OR e.month <= month($__timeTo()))\n    AND e.nivel IN ('WARNING', 'ERROR')\n    AND coalesce(e.etapa, '') <> 'resultado'\n    AND NOT (\n      e.nivel = 'WARNING'\n      AND (\n        lower(e.mensagem) LIKE '%recuperada na tentativa%'\n        OR lower(e.mensagem) LIKE '%busca alternativa%'\n        OR lower(e.mensagem) LIKE '%produto foi incluído%'\n      )\n    )\n    AND $__timeFilter(from_iso8601_timestamp(e.\"timestamp\"))\n    AND NOT EXISTS (\n      SELECT 1\n      FROM tendencias_produtos_rejeicoes r\n      WHERE r.env = e.env\n        AND r.data_ocorrencia = e.\"timestamp\"\n        AND r.data_coleta BETWEEN\n          date_format(from_iso8601_timestamp(e.\"timestamp\") - INTERVAL '1' DAY, '%Y-%m-%d')\n          AND date_format(from_iso8601_timestamp(e.\"timestamp\") + INTERVAL '1' DAY, '%Y-%m-%d')\n        AND e.mensagem = concat(\n          '[', r.regra, '] ',\n          CASE WHEN r.produto IS NOT NULL AND trim(r.produto) <> ''\n               THEN concat(r.produto, ': ')\n               ELSE ''\n          END,\n          r.motivo\n        )\n    )\n  UNION ALL\n  SELECT CASE lower(r.severidade) WHEN 'aviso' THEN 'WARNING' ELSE 'ERROR' END AS nivel\n  FROM tendencias_produtos_rejeicoes r\n  WHERE r.env = '${env}'\n  AND r.data_coleta BETWEEN date_format($__timeFrom() - INTERVAL '1' DAY, '%Y-%m-%d')\n                         AND date_format($__timeTo() + INTERVAL '1' DAY, '%Y-%m-%d')\n    AND $__timeFilter(from_iso8601_timestamp(r.data_ocorrencia))\n)\nSELECT count(*) AS avisos\nFROM eventos\nWHERE nivel = 'WARNING' ",
+          "format": 1,
+          "connectionArgs": {
+            "region": "__default",
+            "catalog": "__default",
+            "database": "__default"
+          },
+          "datasource": {
+            "type": "grafana-athena-datasource",
+            "uid": "tnf-athena"
+          },
+          "hide": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 7,
+      "title": "Erros",
+      "type": "stat",
+      "description": "Mensagens ERROR no intervalo. HTTP 429 conta como erro quando as tentativas não recuperam a consulta.",
+      "gridPos": {
+        "x": 20,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "grafana-athena-datasource",
+        "uid": "tnf-athena"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSQL": "WITH eventos AS (\n  SELECT e.nivel\n  FROM monitoramento_eventos e\n  WHERE e.env = '${env}'\n  AND e.year BETWEEN year($__timeFrom()) AND year($__timeTo())\n  AND (e.year > year($__timeFrom()) OR e.month >= month($__timeFrom()))\n  AND (e.year < year($__timeTo()) OR e.month <= month($__timeTo()))\n    AND e.nivel IN ('WARNING', 'ERROR')\n    AND coalesce(e.etapa, '') <> 'resultado'\n    AND $__timeFilter(from_iso8601_timestamp(e.\"timestamp\"))\n    AND NOT EXISTS (\n      SELECT 1\n      FROM tendencias_produtos_rejeicoes r\n      WHERE r.env = e.env\n        AND r.data_ocorrencia = e.\"timestamp\"\n        AND r.data_coleta BETWEEN\n          date_format(from_iso8601_timestamp(e.\"timestamp\") - INTERVAL '1' DAY, '%Y-%m-%d')\n          AND date_format(from_iso8601_timestamp(e.\"timestamp\") + INTERVAL '1' DAY, '%Y-%m-%d')\n        AND e.mensagem = concat(\n          '[', r.regra, '] ',\n          CASE WHEN r.produto IS NOT NULL AND trim(r.produto) <> ''\n               THEN concat(r.produto, ': ')\n               ELSE ''\n          END,\n          r.motivo\n        )\n    )\n  UNION ALL\n  SELECT CASE lower(r.severidade) WHEN 'aviso' THEN 'WARNING' ELSE 'ERROR' END AS nivel\n  FROM tendencias_produtos_rejeicoes r\n  WHERE r.env = '${env}'\n  AND r.data_coleta BETWEEN date_format($__timeFrom() - INTERVAL '1' DAY, '%Y-%m-%d')\n                         AND date_format($__timeTo() + INTERVAL '1' DAY, '%Y-%m-%d')\n    AND $__timeFilter(from_iso8601_timestamp(r.data_ocorrencia))\n)\nSELECT count(*) AS erros\nFROM eventos\nWHERE nivel = 'ERROR' ",
+          "format": 1,
+          "connectionArgs": {
+            "region": "__default",
+            "catalog": "__default",
+            "database": "__default"
+          },
+          "datasource": {
+            "type": "grafana-athena-datasource",
+            "uid": "tnf-athena"
+          },
+          "hide": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 8,
+      "title": "Duração por coleta",
+      "type": "barchart",
+      "description": "Uma barra para cada execução registrada no período.",
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 12,
+        "h": 6
+      },
+      "datasource": {
+        "type": "grafana-athena-datasource",
+        "uid": "tnf-athena"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSQL": "SELECT date_format(from_iso8601_timestamp(inicio), '%d/%m/%Y') AS data_execucao,\n       round(duracao_segundos / 60.0, 1) AS duracao_minutos\nFROM monitoramento_execucoes\nWHERE env = '${env}'\n  AND year BETWEEN year($__timeFrom()) AND year($__timeTo())\n  AND (year > year($__timeFrom()) OR month >= month($__timeFrom()))\n  AND (year < year($__timeTo()) OR month <= month($__timeTo()))\n  AND $__timeFilter(from_iso8601_timestamp(inicio))\nORDER BY from_iso8601_timestamp(inicio)",
+          "format": 1,
+          "connectionArgs": {
+            "region": "__default",
+            "catalog": "__default",
+            "database": "__default"
+          },
+          "datasource": {
+            "type": "grafana-athena-datasource",
+            "uid": "tnf-athena"
+          },
+          "hide": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "m",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
+          },
+          "decimals": 1,
+          "displayName": "Duração (min)",
+          "custom": {
+            "axisLabel": "Duração (minutos)"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "xField": "data_execucao",
+        "showValue": "always",
+        "groupWidth": 0.7,
+        "barWidth": 0.85,
+        "stacking": "none",
+        "legend": {
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "single"
+        }
+      }
+    },
+    {
+      "id": 9,
+      "title": "Avisos/erros por causa",
+      "type": "barchart",
+      "description": "Ocorrências não resolvidas por causa, no intervalo selecionado; avisos de recuperação bem-sucedida são ocultados.",
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 12,
+        "h": 6
+      },
+      "datasource": {
+        "type": "grafana-athena-datasource",
+        "uid": "tnf-athena"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSQL": "WITH eventos AS (\n  SELECT from_iso8601_timestamp(e.\"timestamp\") AS horario,\n         e.env,\n         e.execucao_id,\n         CASE e.nivel\n           WHEN 'INFO' THEN 'Informação'\n           WHEN 'WARNING' THEN 'Aviso'\n           WHEN 'ERROR' THEN 'Erro'\n           ELSE e.nivel\n         END AS gravidade,\n         e.etapa,\n         e.mensagem AS detalhe,\n         'Log' AS origem\n  FROM monitoramento_eventos e\n  WHERE e.env = '${env}'\n  AND e.year BETWEEN year($__timeFrom()) AND year($__timeTo())\n  AND (e.year > year($__timeFrom()) OR e.month >= month($__timeFrom()))\n  AND (e.year < year($__timeTo()) OR e.month <= month($__timeTo()))\n    AND $__timeFilter(from_iso8601_timestamp(e.\"timestamp\"))\n    AND coalesce(e.etapa, '') <> 'resultado'\n    AND NOT (\n      e.nivel = 'WARNING'\n      AND (\n        lower(e.mensagem) LIKE '%recuperada na tentativa%'\n        OR lower(e.mensagem) LIKE '%busca alternativa%'\n        OR lower(e.mensagem) LIKE '%produto foi incluído%'\n      )\n    )\n    AND NOT EXISTS (\n      SELECT 1\n      FROM tendencias_produtos_rejeicoes r\n      WHERE r.env = e.env\n        AND r.data_ocorrencia = e.\"timestamp\"\n        AND r.data_coleta BETWEEN\n          date_format(from_iso8601_timestamp(e.\"timestamp\") - INTERVAL '1' DAY, '%Y-%m-%d')\n          AND date_format(from_iso8601_timestamp(e.\"timestamp\") + INTERVAL '1' DAY, '%Y-%m-%d')\n        AND e.mensagem = concat(\n          '[', r.regra, '] ',\n          CASE WHEN r.produto IS NOT NULL AND trim(r.produto) <> ''\n               THEN concat(r.produto, ': ')\n               ELSE ''\n          END,\n          r.motivo\n        )\n    )\n  UNION ALL\n  SELECT from_iso8601_timestamp(r.data_ocorrencia) AS horario,\n         r.env,\n         CAST('—' AS varchar) AS execucao_id,\n         CASE lower(r.severidade)\n           WHEN 'aviso' THEN 'Aviso'\n           ELSE 'Erro'\n         END AS gravidade,\n         r.regra AS etapa,\n         concat(\n           CASE WHEN r.produto IS NOT NULL AND trim(r.produto) <> ''\n                THEN concat(r.produto, ': ')\n                ELSE ''\n           END,\n           r.motivo\n         ) AS detalhe,\n         'Rejeição de dados' AS origem\n  FROM tendencias_produtos_rejeicoes r\n  WHERE r.env = '${env}'\n  AND r.data_coleta BETWEEN date_format($__timeFrom() - INTERVAL '1' DAY, '%Y-%m-%d')\n                         AND date_format($__timeTo() + INTERVAL '1' DAY, '%Y-%m-%d')\n    AND $__timeFilter(from_iso8601_timestamp(r.data_ocorrencia))\n)\n, classificadas AS (\n  SELECT gravidade,\n         CASE\n           WHEN nullif(regexp_extract(detalhe, '(?i)(?:http|response|status|code)[^0-9]*([1-5][0-9]{2})', 1), '') IS NOT NULL\n             THEN concat('HTTP ', regexp_extract(detalhe, '(?i)(?:http|response|status|code)[^0-9]*([1-5][0-9]{2})', 1))\n           WHEN lower(detalhe) LIKE '%alternativa%' AND lower(detalhe) LIKE '%inclu%'\n             THEN 'Busca alternativa'\n           WHEN lower(detalhe) LIKE '%sem dados suficientes no google trends%'\n             THEN 'Sem dados no Trends'\n           WHEN etapa = 'coleta externa' THEN 'Coleta externa'\n           WHEN etapa = 'api_produtos' THEN 'API de produtos'\n           WHEN etapa = 'google_trends' THEN 'Google Trends'\n           ELSE coalesce(nullif(etapa, ''), 'Outros')\n         END AS causa\n  FROM eventos\n  WHERE gravidade IN ('Aviso', 'Erro')\n)\nSELECT causa AS \"Causa\",\n       nullif(sum(if(gravidade = 'Aviso', 1, 0)), 0) AS \"Avisos\",\n       nullif(sum(if(gravidade = 'Erro', 1, 0)), 0) AS \"Erros\"\nFROM classificadas\nGROUP BY causa\nORDER BY sum(if(gravidade = 'Erro', 1, 0)) DESC,\n         sum(if(gravidade = 'Aviso', 1, 0)) DESC",
+          "format": 1,
+          "connectionArgs": {
+            "region": "__default",
+            "catalog": "__default",
+            "database": "__default"
+          },
+          "datasource": {
+            "type": "grafana-athena-datasource",
+            "uid": "tnf-athena"
+          },
+          "hide": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Avisos"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#F2CC0C"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Erros"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#F2495C"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "orientation": "horizontal",
+        "xField": "Causa",
+        "showValue": "auto",
+        "groupWidth": 0.7,
+        "barWidth": 0.85,
+        "stacking": "normal",
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 11,
+      "title": "Detalhes das coletas com falha",
+      "type": "table",
+      "description": "Data, ID e motivo de cada coleta cujo resultado final foi falha no intervalo selecionado.",
+      "gridPos": {
+        "x": 0,
+        "y": 10,
+        "w": 24,
+        "h": 7
+      },
+      "datasource": {
+        "type": "grafana-athena-datasource",
+        "uid": "tnf-athena"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSQL": "SELECT replace(substr(inicio, 1, 19), 'T', ' ') AS \"Início (SP)\",\n       execucao_id AS \"Execução\",\n       upper(status) AS \"Status\",\n       round(duracao_segundos / 60.0, 1) AS \"Duração (min)\",\n       coalesce(nullif(motivo, ''), 'Motivo não informado') AS \"Motivo\"\nFROM monitoramento_execucoes\nWHERE env = '${env}'\n  AND year BETWEEN year($__timeFrom()) AND year($__timeTo())\n  AND (year > year($__timeFrom()) OR month >= month($__timeFrom()))\n  AND (year < year($__timeTo()) OR month <= month($__timeTo()))\n  AND lower(status) <> 'ok'\n  AND $__timeFilter(from_iso8601_timestamp(inicio))\nORDER BY from_iso8601_timestamp(inicio) DESC\nLIMIT 100",
+          "format": 1,
+          "connectionArgs": {
+            "region": "__default",
+            "catalog": "__default",
+            "database": "__default"
+          },
+          "datasource": {
+            "type": "grafana-athena-datasource",
+            "uid": "tnf-athena"
+          },
+          "hide": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      }
+    },
+    {
+      "id": 10,
+      "title": "Mensagens de aviso e erro",
+      "type": "table",
+      "description": "Registros de avisos e erros com horário, etapa, origem, mensagem e resultado.",
+      "gridPos": {
+        "x": 0,
+        "y": 17,
+        "w": 24,
+        "h": 12
+      },
+      "datasource": {
+        "type": "grafana-athena-datasource",
+        "uid": "tnf-athena"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSQL": "WITH eventos AS (\n  SELECT e.\"timestamp\" AS horario_iso,\n         e.env,\n         e.execucao_id,\n         CASE e.nivel\n           WHEN 'WARNING' THEN 'Aviso'\n           WHEN 'ERROR' THEN 'Erro'\n           ELSE e.nivel\n         END AS gravidade,\n         e.etapa,\n         e.mensagem AS detalhe,\n         CASE\n           WHEN regexp_like(e.mensagem, '(?i)(http[^0-9]*429|code[^0-9]*429)') THEN 'Google Trends'\n           WHEN lower(e.mensagem) LIKE '%alternativa%' THEN 'Busca alternativa'\n           WHEN e.etapa = 'api_produtos' THEN 'API do sistema'\n           WHEN e.etapa = 'google_trends' THEN 'Google Trends'\n           ELSE 'Coleta'\n         END AS origem,\n         CASE\n           WHEN lower(e.mensagem) LIKE '%recuperada%' THEN 'Recuperado após nova tentativa'\n           WHEN lower(e.mensagem) LIKE '%produto foi incluído%' THEN 'Produto incluído'\n           WHEN e.nivel = 'ERROR' THEN 'Falhou'\n           ELSE 'Aviso'\n         END AS resultado\n  FROM monitoramento_eventos e\n  WHERE e.env = '${env}'\n  AND e.year BETWEEN year($__timeFrom()) AND year($__timeTo())\n  AND (e.year > year($__timeFrom()) OR e.month >= month($__timeFrom()))\n  AND (e.year < year($__timeTo()) OR e.month <= month($__timeTo()))\n    AND e.nivel IN ('WARNING', 'ERROR')\n    AND coalesce(e.etapa, '') <> 'resultado'\n    AND NOT (\n      e.nivel = 'WARNING'\n      AND (\n        lower(e.mensagem) LIKE '%recuperada na tentativa%'\n        OR lower(e.mensagem) LIKE '%busca alternativa%'\n        OR lower(e.mensagem) LIKE '%produto foi incluído%'\n      )\n    )\n    AND $__timeFilter(from_iso8601_timestamp(e.\"timestamp\"))\n    AND NOT EXISTS (\n      SELECT 1\n      FROM tendencias_produtos_rejeicoes r\n      WHERE r.env = e.env\n        AND r.data_ocorrencia = e.\"timestamp\"\n        AND r.data_coleta BETWEEN\n          date_format(from_iso8601_timestamp(e.\"timestamp\") - INTERVAL '1' DAY, '%Y-%m-%d')\n          AND date_format(from_iso8601_timestamp(e.\"timestamp\") + INTERVAL '1' DAY, '%Y-%m-%d')\n        AND e.mensagem = concat(\n          '[', r.regra, '] ',\n          CASE WHEN r.produto IS NOT NULL AND trim(r.produto) <> ''\n               THEN concat(r.produto, ': ')\n               ELSE ''\n          END,\n          r.motivo\n        )\n    )\n  UNION ALL\n  SELECT r.data_ocorrencia AS horario_iso,\n         r.env,\n         CAST('—' AS varchar) AS execucao_id,\n         CASE lower(r.severidade)\n           WHEN 'aviso' THEN 'Aviso'\n           ELSE 'Erro'\n         END AS gravidade,\n         r.regra AS etapa,\n         concat(\n           CASE WHEN r.produto IS NOT NULL AND trim(r.produto) <> ''\n                THEN concat(r.produto, ': ')\n                ELSE ''\n           END,\n           r.motivo\n         ) AS detalhe,\n         CASE WHEN lower(r.motivo) LIKE '%google trends%' THEN 'Google Trends' ELSE 'Validação da coleta' END AS origem,\n         CASE\n           WHEN lower(r.motivo) LIKE '%sem dados suficientes%' THEN 'Sem dados no Trends; produto segue no catálogo'\n           WHEN lower(r.severidade) = 'bloqueante' THEN 'Falhou'\n           ELSE 'Aviso'\n         END AS resultado\n  FROM tendencias_produtos_rejeicoes r\n  WHERE r.env = '${env}'\n  AND r.data_coleta BETWEEN date_format($__timeFrom() - INTERVAL '1' DAY, '%Y-%m-%d')\n                         AND date_format($__timeTo() + INTERVAL '1' DAY, '%Y-%m-%d')\n    AND $__timeFilter(from_iso8601_timestamp(r.data_ocorrencia))\n)\nSELECT replace(substr(horario_iso, 1, 19), 'T', ' ') AS \"Horário (SP)\",\n       execucao_id AS \"Execução\",\n       gravidade AS \"Nível\",\n       etapa AS \"Etapa/regra\",\n       origem AS \"Origem\",\n       detalhe AS \"Mensagem\",\n       resultado AS \"Resultado\"\nFROM eventos\nWHERE gravidade IN ('Aviso', 'Erro')\nORDER BY \"Horário (SP)\" DESC\nLIMIT 200",
+          "format": 1,
+          "connectionArgs": {
+            "region": "__default",
+            "catalog": "__default",
+            "database": "__default"
+          },
+          "datasource": {
+            "type": "grafana-athena-datasource",
+            "uid": "tnf-athena"
+          },
+          "hide": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Nível"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "Aviso": {
+                        "color": "#5A4A1F",
+                        "index": 0,
+                        "text": "Aviso"
+                      },
+                      "Erro": {
+                        "color": "#632930",
+                        "index": 1,
+                        "text": "Erro"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic",
+                  "applyToRow": false
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      }
+    }
+  ],
+  "refresh": "24h",
+  "schemaVersion": 41,
+  "tags": [
+    "tem-na-festa",
+    "athena",
+    "coleta",
+    "ti"
+  ],
+  "templating": {
+    "list": [
+      {
+        "type": "custom",
+        "name": "env",
+        "label": "Ambiente",
+        "hide": 0,
+        "query": "dev,prod",
+        "skipUrlSync": false,
+        "multi": false,
+        "includeAll": false,
+        "current": {
+          "selected": true,
+          "text": "dev",
+          "value": "dev"
+        },
+        "options": [
+          {
+            "selected": true,
+            "text": "dev",
+            "value": "dev"
+          },
+          {
+            "selected": false,
+            "text": "prod",
+            "value": "prod"
+          }
+        ]
+      }
+    ]
+  },
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "Desempenho da coleta",
+  "uid": "tnf-ti-coletas-demo",
+  "version": 1,
+  "description": "Coletas, falhas, duração e ocorrências não resolvidas no intervalo selecionado."
+}
