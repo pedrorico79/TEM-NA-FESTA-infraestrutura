@@ -2,19 +2,45 @@
   "tendencias_produtos_resumo": {
     "produto_id": "int",
     "produto_nome": "string",
+    "termo_trends": "string",
+    "produto_ativo": "boolean",
     "preco_venda": "double",
+    "termo_referencia": "string",
     "popularidade_media": "double",
     "popularidade_pico": "double",
     "mes_pico": "int",
     "fator_sazonalidade": "double",
     "tipo_feriado_pico": "string",
-    "evento_associado": "string"
+    "evento_associado": "string",
+    "interesse_relativo_referencia_media": "double",
+    "interesse_relativo_referencia_pico": "double"
   },
   "tendencias_produtos_serie": {
     "produto_id": "int",
+    "termo_trends": "string",
+    "produto_ativo": "boolean",
+    "termo_referencia": "string",
     "mes_referencia": "string",
     "popularidade": "double",
+    "interesse_relativo_referencia": "double",
     "mes_parcial": "boolean"
+  },
+  "tendencias_produtos_serie_semanal": {
+    "produto_id": "int",
+    "produto_nome": "string",
+    "termo_trends": "string",
+    "produto_ativo": "boolean",
+    "termo_referencia": "string",
+    "data_referencia": "string",
+    "popularidade": "double",
+    "interesse_relativo_referencia": "double"
+  },
+  "tendencias_produtos_catalogo": {
+    "produto_id": "int",
+    "produto_nome": "string",
+    "termo_trends": "string",
+    "produto_ativo": "boolean",
+    "preco_venda": "double"
   },
   "tendencias_produtos_rejeicoes": {
     "produto_id": "int",
@@ -48,5 +74,26 @@
     "priority": "string",
     "host": "string",
     "role": "string"
+  },
+  "monitoramento_execucoes": {
+    "execucao_id": "string",
+    "inicio": "string",
+    "fim": "string",
+    "status": "string",
+    "data_coleta": "string",
+    "produtos_catalogo": "int",
+    "produtos_ativos": "int",
+    "produtos_inativos": "int",
+    "produtos_com_dados": "int",
+    "rejeicoes": "int",
+    "duracao_segundos": "double",
+    "motivo": "string"
+  },
+  "monitoramento_eventos": {
+    "timestamp": "string",
+    "execucao_id": "string",
+    "nivel": "string",
+    "etapa": "string",
+    "mensagem": "string"
   }
 }

@@ -1,9 +1,11 @@
 # Security groups do ambiente (02, seção 5; 06). Só o ALB (80) e o bastion
-# (22, do IP autorizado) recebem tráfego de fora da VPC. O tráfego do Swarm
+# (22, do IP autorizado) recebem tráfego de fora da VPC. O Grafana recebe 3000
+# apenas do ALB. O tráfego do Swarm
 # (2377/tcp, 7946/tcp+udp, 4789/udp) é liberado só entre membros do Swarm,
-# inclusive entre swarm-web e swarm-app (A11). O rds aceita 3306 só do
-# swarm-app. A regra de SSH do bastion é a única que o infra access altera
-# (08, seção 5.6).
+# inclusive entre swarm-web e swarm-app (A11). O protocolo ESP (50) da
+# overlay criptografada do Redis circula apenas entre nós swarm-app. O rds
+# aceita 3306 só do swarm-app. A regra de SSH do bastion é a única que o
+# infra access altera (08, seção 5.6).
 
 # As descrições enviadas à AWS ficam sem acento: a API do EC2 só aceita ASCII
 # nas descrições de security groups e regras.
@@ -40,6 +42,7 @@ locals {
   # Demais entradas vindas de outro security group.
   sg_rules = {
     "swarm_web-http-from-alb"    = { dst = "swarm_web", src = "alb", port = 80, protocol = "tcp", why = "HTTP do ALB para o frontend" }
+    "swarm_app-grafana-from-alb" = { dst = "swarm_app", src = "alb", port = 3000, protocol = "tcp", why = "HTTP do ALB para o Grafana" }
     "swarm_web-ssh-from-bastion" = { dst = "swarm_web", src = "bastion", port = 22, protocol = "tcp", why = "SSH vindo do bastion" }
     "swarm_app-ssh-from-bastion" = { dst = "swarm_app", src = "bastion", port = 22, protocol = "tcp", why = "SSH vindo do bastion" }
     "rds-mysql-from-swarm_app"   = { dst = "rds", src = "swarm_app", port = 3306, protocol = "tcp", why = "MySQL so dos nos app" }
@@ -87,6 +90,13 @@ resource "aws_vpc_security_group_ingress_rule" "swarm" {
   ip_protocol                  = each.value.protocol
   from_port                    = each.value.port
   to_port                      = each.value.port
+}
+
+resource "aws_vpc_security_group_ingress_rule" "redis_overlay_esp" {
+  security_group_id            = aws_security_group.this["swarm_app"].id
+  description                  = "IPsec ESP da overlay Redis entre nos app"
+  referenced_security_group_id = aws_security_group.this["swarm_app"].id
+  ip_protocol                  = "50"
 }
 
 # SSH no bastion só de admin_ssh_cidrs (nunca 0.0.0.0/0, T9). Lista vazia:

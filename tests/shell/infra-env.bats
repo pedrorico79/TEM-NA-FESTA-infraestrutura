@@ -170,17 +170,38 @@ setup() {
 @test "infra status mostra cada serviço com réplicas e imagem, e a mensageria desligada" {
   local b="$FIX/s3/tnf-dev-artifacts-000000000000-us-east-1"
   echo 'EXPECTED_NODES=tem-na-festa-dev-web-1,tem-na-festa-dev-app-1' >"$b/stack.env"
-  echo '{"state":"ready","message":"ok","services":{"backend":{"state":"ok","desired":1,"running":1,"image":"ns/tnf-backend:dev@sha256:abc"},"messaging":{"state":"off","desired":0,"running":0,"image":""}}}' >"$b/status/converge.json"
+  jq '.services += {backend: {state: "ok", desired: 1, running: 1, image: "ns/tnf-backend:dev@sha256:abc"},
+    messaging: {state: "off", desired: 0, running: 0, image: ""}}' "$b/status/converge.json" >"$b/status/converge.new"
+  mv "$b/status/converge.new" "$b/status/converge.json"
   run "$REPO/infra" status dev
   [ "$status" -eq 0 ]
   [[ "$output" == *"serviço backend"*"ok"*"1/1 ns/tnf-backend:dev@sha256:abc"* ]]
+  [[ "$output" == *"serviço redis"*"ok"*"1/1 redis:teste"* ]]
   [[ "$output" == *"serviço messaging"*"off"*"desligado"* ]]
+}
+
+@test "up aguarda quando o status ready é de um manifesto anterior" {
+  local b="$FIX/s3/tnf-dev-artifacts-000000000000-us-east-1"
+  printf '%s\n' hash-novo >"$b/READY"
+  run "$REPO/infra" up dev --yes </dev/null
+  [ "$status" -eq 3 ]
+  [[ "$output" == *"aguardando a convergência do manifesto indicado por READY"* ]]
+  [[ "$output" != *"ambiente dev pronto"* ]]
+}
+
+@test "up aguarda quando o convergente antigo informa ready sem Redis para o manifesto atual" {
+  local b="$FIX/s3/tnf-dev-artifacts-000000000000-us-east-1"
+  echo '{"state":"ready","manifest_hash":"hash-atual","services":{}}' >"$b/status/converge.json"
+  run "$REPO/infra" up dev --yes </dev/null
+  [ "$status" -eq 3 ]
+  [[ "$output" == *"Confira a versão instalada em todos os managers"* ]]
+  [[ "$output" != *"ambiente dev pronto"* ]]
 }
 
 @test "S11: com um serviço failed_tag, infra up termina com código 3 na hora e o status destaca o que fazer" {
   local b="$FIX/s3/tnf-dev-artifacts-000000000000-us-east-1"
   local msg="backend: a etiqueta dev aponta para uma imagem que falhou (commit abc1234). Rodando: nenhuma réplica saudável. Ação: rode o deploy do backend com a branch corrigida ou com reuse_tag=sha-<anterior>."
-  jq -n --arg m "$msg" '{state: "degraded", message: $m, services: {backend: {state: "failed_tag", desired: 1, running: 0, image: "ns/tnf-backend:dev@sha256:ruim", message: $m}}}' >"$b/status/converge.json"
+  jq -n --arg m "$msg" '{state: "degraded", manifest_hash: "hash-atual", message: $m, services: {backend: {state: "failed_tag", desired: 1, running: 0, image: "ns/tnf-backend:dev@sha256:ruim", message: $m}}}' >"$b/status/converge.json"
   export TNF_WAIT_TIMEOUT=1500
   run "$REPO/infra" up dev --yes </dev/null
   [ "$status" -eq 3 ]

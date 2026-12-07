@@ -61,6 +61,15 @@ locals {
       colunas    = local.colunas["tendencias_produtos_serie"]
       mapeamento = {}
     }
+    tendencias_produtos_serie_semanal = {
+      descricao  = "Produtos do sistema: interesse semanal por produto no Google Trends"
+      prefixo    = "datasets/tendencias_produtos/serie_semanal"
+      particoes  = local.env_coleta
+      template   = "env=$${env}/data_coleta=$${data_coleta}"
+      projecao   = merge(local.proj_env, local.proj_coleta)
+      colunas    = local.colunas["tendencias_produtos_serie_semanal"]
+      mapeamento = {}
+    }
     tendencias_produtos_rejeicoes = {
       descricao  = "Produtos do sistema: rejeições e avisos (Sem dados suficientes)"
       prefixo    = "datasets/tendencias_produtos/rejeicoes"
@@ -68,6 +77,33 @@ locals {
       template   = "env=$${env}/data_coleta=$${data_coleta}"
       projecao   = merge(local.proj_env, local.proj_coleta)
       colunas    = local.colunas["tendencias_produtos_rejeicoes"]
+      mapeamento = {}
+    }
+    tendencias_produtos_catalogo = {
+      descricao  = "Catálogo completo do sistema, com produtos ativos e inativos"
+      prefixo    = "datasets/tendencias_produtos/catalogo"
+      particoes  = local.env_coleta
+      template   = "env=$${env}/data_coleta=$${data_coleta}"
+      projecao   = merge(local.proj_env, local.proj_coleta)
+      colunas    = local.colunas["tendencias_produtos_catalogo"]
+      mapeamento = {}
+    }
+    monitoramento_execucoes = {
+      descricao  = "Uma linha por execução da coleta AWS de Trends"
+      prefixo    = "monitoramento/execucoes"
+      particoes  = local.env_dia
+      template   = "env=$${env}/year=$${year}/month=$${month}/day=$${day}"
+      projecao   = merge(local.proj_env, local.proj_dia)
+      colunas    = local.colunas["monitoramento_execucoes"]
+      mapeamento = {}
+    }
+    monitoramento_eventos = {
+      descricao  = "Eventos de log emitidos durante cada execução AWS de Trends"
+      prefixo    = "monitoramento/eventos"
+      particoes  = local.env_dia
+      template   = "env=$${env}/year=$${year}/month=$${month}/day=$${day}"
+      projecao   = merge(local.proj_env, local.proj_dia)
+      colunas    = local.colunas["monitoramento_eventos"]
       mapeamento = {}
     }
     logs_docker = {

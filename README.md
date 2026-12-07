@@ -37,6 +37,30 @@ O deploy é feito no GitHub, no repositório da aplicação (frontend, backend o
 - **Voltar atrás:** rode o Deploy de novo com `reuse_tag=sha-<anterior>`. O resumo de cada execução mostra o `sha-` anterior.
 - Se a versão nova não ficar saudável, o Swarm reverte sozinho e o `infra status` mostra o serviço como `failed_tag`, com o commit e o que fazer. A correção é sempre um novo deploy, com a branch corrigida ou com `reuse_tag`.
 
+### Grafana
+
+O Grafana sobe como um serviço separado no Docker Swarm, usando o último nó `app` já existente em cada ambiente. Não cria EC2 adicional. O ALB publica a interface em `http://<ALB>/grafana/`, e o `infra up` imprime esse endereço ao terminar. O serviço usa até 512 MB de memória e uma réplica por ambiente.
+
+Os dois dashboards Athena e o datasource Amazon Athena ficam versionados em `stacks/grafana/`; os JSONs são a fonte oficial e a edição pelo Grafana fica desativada. Rode `./infra analytics up` para preparar Glue/Athena, `./infra dataset run <dev|prod>` para gerar a primeira coleta e `./infra up <dev|prod>` para publicar o Grafana. A coleta Lambda semanal grava também os logs de execução no Bronze, que alimentam a dashboard de TI. A configuração da infra aponta para o coletor v1.0.11, que usa duas referências comuns; publique essa tag no repositório do dataset antes de atualizar as Lambdas.
+
+A autenticação Athena usa o perfil EC2 existente, sem chaves estáticas. O Grafana usa a rede host no último nó app para receber as credenciais IMDSv2 com hop limit 1; o ALB encaminha `/grafana*` somente para esse nó, e a regra de segurança permite a porta 3000 apenas ao ALB. O `LabRole` não é alterado pelo Terraform e precisa já ter permissões Athena/Glue/S3.
+
+O usuário inicial é `admin`. Consulte a senha temporária no SSM, sem gravá-la no repositório:
+
+```bash
+aws ssm get-parameter --name /tnf/dev/secrets/grafana_admin_password --with-decryption --query Parameter.Value --output text --region us-east-1
+```
+
+Use `/tnf/prod/secrets/grafana_admin_password` para prod. O volume de dados do Grafana fica no último nó `app`; ao destruir o ambiente, o volume local é removido. Os dashboards podem ser reconstruídos pelos JSONs versionados.
+
+### Cache das KPIs
+
+Cada ambiente roda um Redis na stack `tnf-app`. O backend usa `redis:6379` pela rede privada do Swarm. O Terraform gera a senha e o convergente a entrega como Docker Secret. O cache das KPIs tem TTL de 30 segundos.
+
+Em `dev`, rode `./infra up dev` e confirme que o Redis está `1/1` em `./infra status dev` antes de publicar o backend com cache. Consulte as KPIs duas vezes dentro do TTL e altere um pedido ou pagamento para verificar a invalidação.
+
+Em ambientes já ativos, após o Terraform publicar os artefatos, atualize `/usr/local/sbin/tnf-converge` em cada manager com a versão de `node/converge.sh` do bucket de artefatos.
+
 ### Mensageria e o token da Whapi
 
 A mensageria está ligada nos dois ambientes (`service_replicas.messaging = 1`). Ela precisa do token da Whapi, que fica só na sua máquina:

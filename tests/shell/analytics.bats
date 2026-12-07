@@ -48,7 +48,7 @@ esac
 EOF
 }
 
-OK_OUT='{"status":"ok","base":"tendencias_produtos","data_coleta":"2026-11-02","produtos":8,"rejeicoes":0,"chaves":["s3://bucket-bronze-000000000000-us-east-1/datasets/tendencias_produtos/bruto/env=dev/data_coleta=2026-11-02/tendencias_produtos_sistema.csv"]}'
+OK_OUT='{"status":"ok","base":"tendencias_produtos","data_coleta":"2026-11-02","produtos_com_dados":8,"produtos_catalogo":10,"rejeicoes":0,"chaves":["s3://bucket-bronze-000000000000-us-east-1/datasets/tendencias_produtos/bruto/env=dev/data_coleta=2026-11-02/tendencias_produtos_sistema.csv"]}'
 FALHA_OUT='{"status":"falha","base":"tendencias_produtos","data_coleta":"2026-11-02","motivo":"[coleta externa] sem dados do Google Trends","rejeicoes":1,"chaves":["s3://b/datasets/tendencias_produtos/rejeicoes/env=dev/data_coleta=2026-11-02/rejeicoes.jsonl"]}'
 
 @test "D4: analytics up cria o bucket de resultados, aplica, remove as visões da POF e cria a dos produtos" {
@@ -90,7 +90,7 @@ FALHA_OUT='{"status":"falha","base":"tendencias_produtos","data_coleta":"2026-11
   run "$REPO/infra" dataset run dev
   [ "$status" -eq 0 ]
   grep -q "aws lambda invoke --function-name tnf-dev-tendencias .*--payload {}" "$CALLS"
-  [[ "$output" == *"produtos:   8"* ]]
+  [[ "$output" == *"produtos:   8 com dados de 10 do sistema"* ]]
   [[ "$output" == *"gravado:    s3://bucket-bronze-000000000000-us-east-1/datasets/tendencias_produtos/bruto/env=dev/"* ]]
 }
 

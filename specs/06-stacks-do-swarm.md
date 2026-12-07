@@ -11,7 +11,7 @@ Define **o que roda dentro do Swarm**: as stacks, os serviços, a rede, o posici
 | Ordem | Stack | Serviços | Onde roda |
 |---|---|---|---|
 | 1 | `tnf-rabbitmq` | `rabbitmq` | 1 nó `app` com o rótulo `rabbitmq=true` |
-| 2 | `tnf-app` | `backend-som` e, **quando ligada**, `messaging` | nós `app`; a `messaging` só no nó com o rótulo `messaging=true` (o `app-1`, 6.4) |
+| 2 | `tnf-app` | `backend-som`, `redis` e, **quando ligada**, `messaging` | nós `app`; a `messaging` só no nó com o rótulo `messaging=true` (o `app-1`, 6.4) |
 | 3 | `tnf-web` | `frontend` | nós `web` |
 
 - Uma stack por conjunto que muda em ritmo próprio: dá para atualizar o frontend sem encostar no backend (RF-09, tags separadas por stack).
@@ -20,7 +20,7 @@ Define **o que roda dentro do Swarm**: as stacks, os serviços, a rede, o posici
 
 ### Mensageria desligada (*Decidido* em 10/10/2026, E11)
 A imagem `tnf-messaging` só existe a partir da E8 (09). Até lá, `service_replicas.messaging = 0` (03, seção 3.4) e vale o seguinte:
-- O compose da `tnf-app` fica em **dois arquivos estáticos**: `stacks/app.yml` (só o `backend-som`) e `stacks/app-messaging.yml` (só o `messaging`). O líder passa `-c app.yml` sempre e **acrescenta** `-c app-messaging.yml` somente quando `REPLICAS_MESSAGING > 0`. O `docker stack deploy` da `tnf-app` usa `--prune`: ao voltar para `0`, o serviço `messaging` é removido; a opção só atua sobre serviços da própria stack.
+- O compose da `tnf-app` fica em **dois arquivos estáticos**: `stacks/app.yml` (`backend-som` e `redis`) e `stacks/app-messaging.yml` (`messaging`). O líder passa `-c app.yml` sempre e **acrescenta** `-c app-messaging.yml` somente quando `REPLICAS_MESSAGING > 0`. O `docker stack deploy` da `tnf-app` usa `--prune`: ao voltar para `0`, o serviço `messaging` é removido; a opção só atua sobre serviços da própria stack.
 - Com `0`, a imagem não é resolvida nem baixada (04, seção 7, passo 7), `IMAGE_MESSAGING` e `MESSAGING_PORT` do `stack.env` são ignorados e `converge.json` mostra a mensageria como `off`.
 - O RabbitMQ **não depende** do interruptor: continua implantado (imagem oficial, sem pendência de imagem própria). Em dev, ele ocupa memória mesmo sem consumidor (seção 8).
 - O backend continua recebendo `MESSAGING_URL` e o segredo `MESSAGING_API_KEY`: o nome `messaging` simplesmente não resolve enquanto o serviço está desligado. É inofensivo hoje (o backend ainda não usa a integração) e, quando usar, vale a regra de 6.5 (falha do aviso não derruba a operação principal).
@@ -35,8 +35,8 @@ cliente → ALB → frontend (nginx) → backend-som ──(publica eventos)─�
 - O lado consumidor (microsserviço) ainda não está configurado; a infra não implementa funcionalidades, só entrega o RabbitMQ, o endereço e as credenciais.
 
 ## 3. Rede (*Decidido*)
-- Uma rede overlay única, **`tnf-net`**, criada pelo líder antes das stacks e usada por todas como rede externa. Todos os serviços se encontram pelo nome, entre nós web e app.
-- Criptografia da rede overlay: **desligada** (o tráfego já corre dentro da VPC privada e a criptografia consome CPU em `t3.micro`). Pode ser ligada depois sem mudar os compose files.
+- **`tnf-net`** é a overlay compartilhada e sem criptografia, criada pelo líder antes das stacks. Transporta as chamadas entre frontend, backend e mensageria.
+- **`tnf-app_cache`** é a overlay interna e criptografada declarada na `tnf-app`. Apenas backend e Redis participam. O Redis escuta em `redis:6379` nessa rede, sem publicação de porta. O protocolo IP 50 (ESP) é permitido entre os nós `app` para a criptografia entre hosts.
 - Apelidos de rede explícitos: `backend-som` no backend (nome exigido pelo `proxy_pass http://backend-som:8080/api/` do nginx atual) e `messaging` no microsserviço (o backend o usará para enviar eventos).
 - **Firewall:** o tráfego do overlay (7946/tcp+udp, 4789/udp, 2377/tcp) passa **entre** os nós web e app (02, seção 5, decisão A11). Verificado pelo teste R3.
 
@@ -46,6 +46,7 @@ cliente → ALB → frontend (nginx) → backend-som ──(publica eventos)─�
 - **Cinco valores não são usados pelos compose files**; servem ao líder e ao `infra` (auditoria itens 11 e 22): `EXPECTED_NODES` (lista, separada por vírgulas, dos hostnames dos nós do Swarm que devem existir, sem o bastion; 03, seção 5) e `MANAGER_COUNT` (quantos desses nós são managers). O líder usa o primeiro para esperar os nós e remover os que saíram do desenho (04, seção 7, passo 1); o `infra up` usa o segundo para recusar a mudança de `manager_count` com o ambiente no ar (03, seção 3.2; 08, G22). Os outros três, `DB_SCHEMA_REPO_URL`, `DB_SCHEMA_REF` e `DB_SCHEMA_PATH` (vindos de `db_schema_*`, 03, seção 3.5), dizem ao `db-init` do líder qual script do schema baixar (04, seção 7, passo 6; 05, B5); ficam em branco quando o banco nasce de um snapshot. Como o compose não referencia nenhum deles, o `docker stack deploy` os ignora.
 - O **líder gera localmente** o arquivo efetivo de cada deploy: copia o `stack.env` e troca as imagens dos serviços ligados por referências fixadas por *digest* (`<repo>:<tag>@sha256:…`), resolvidas no Docker Hub (07, seção 5.2). Por isso o compose não usa `--resolve-image` nem `--with-registry-auth` (repositórios públicos).
 - O manifesto de 04 (hash do conjunto) cobre também `stack.env`, então mudar réplicas, tag ou a contagem de nós e rodar `infra up` continua refazendo o deploy sozinho.
+- O `stack.env` fornece `CACHE_NAMESPACE=tnf:<env>` e `CACHE_TTL_SECONDS=30` ao backend.
 - Por quê: um compose sem formato de template é mais fácil de ler e de testar localmente; o Terraform só renderiza um arquivo plano de variáveis, e não YAML.
 - *Validar na primeira subida:* a substituição de `replicas: ${REPLICAS_BACKEND}` como número (esperado funcionar).
 - Os `VITE_*` do frontend **não passam por aqui**: são valores de build, gravados na imagem (07, 4.4), e não variáveis do `stack.env`.
@@ -58,6 +59,7 @@ Cada segredo tem três nomes ao longo do caminho:
 | `jwt_secret` | `tnf_jwt_secret` | `/run/secrets/JWT_SECRET` | backend |
 | `rabbitmq_user` | `tnf_rabbitmq_user` | RabbitMQ: `/run/secrets/rabbitmq_user`; backend: `/run/secrets/RABBITMQ_USER` | RabbitMQ, backend e microsserviço |
 | `rabbitmq_password` | `tnf_rabbitmq_password` | RabbitMQ: `/run/secrets/rabbitmq_password`; backend: `/run/secrets/RABBITMQ_PASSWORD` | RabbitMQ, backend e microsserviço |
+| `redis_password` | `tnf_redis_password` | Redis: `/run/secrets/redis_password`; backend: `/run/secrets/REDIS_PASSWORD` | Redis e backend |
 | `messaging_api_key` | `tnf_messaging_api_key` | backend: `/run/secrets/MESSAGING_API_KEY`; microsserviço: não usa (ele não valida a chave) | backend e microsserviço |
 | *(chaves de `messaging_secrets`)* | `tnf_<chave>` | microsserviço: `/run/secrets/WHAPI_TOKEN` (`whapi_token`) | microsserviço (só existem com a mensageria ligada) |
 
@@ -91,7 +93,7 @@ Cada segredo tem três nomes ao longo do caminho:
 | Posicionamento | `node.labels.tier == app`, no máximo 1 réplica por nó |
 | Porta | **não publica** nada no host; só `8080` dentro da rede `tnf-net` |
 | Variáveis | `DB_URL`, `DB_USER`, `PORT=8080`, `SPRING_CONFIG_IMPORT=optional:configtree:/run/secrets/`, `MESSAGING_URL=http://messaging:${MESSAGING_PORT}` (6.5), `LOGIN_MAX_POR_CONTA`, `LOGIN_MAX_POR_IP`, `LOGIN_JANELA_MINUTOS` e `LOGIN_BLOQUEIO_MINUTOS` (do `stack.env`, com o padrão do backend se faltarem), `SPRING_RABBITMQ_HOST=rabbitmq` e `SPRING_RABBITMQ_USERNAME`/`SPRING_RABBITMQ_PASSWORD` com os valores `${RABBITMQ_USER}` e `${RABBITMQ_PASSWORD}`: só os nomes das propriedades vindas dos segredos, resolvidos pelo Spring, sem o valor em variável de ambiente (R6) |
-| Segredos | `db_password`, `jwt_secret`, `messaging_api_key`, `rabbitmq_user` e `rabbitmq_password` (E9) |
+| Segredos | `db_password`, `jwt_secret`, `messaging_api_key`, `rabbitmq_user`, `rabbitmq_password` (E9) e `redis_password` |
 | Réplicas | `${REPLICAS_BACKEND}` (dev 1, prod 2) |
 | Saúde | Comando (*Decidido* em 10/10/2026; caminho em 26/10/2026): `CMD-SHELL` com `wget -q -O /dev/null http://127.0.0.1:8080/api/v1/health \|\| curl -fsS -o /dev/null http://127.0.0.1:8080/api/v1/health`, esperando 200; intervalo 15 s, 3 falhas, período de partida 90 s. O `/api/v1/health` é público (`SecurityConfig`) e só responde depois que a aplicação subiu, o que inclui a conexão com o banco feita na partida; a imagem precisa ter `wget` ou `curl` (07, 4.4; C17) |
 | Atualização | uma réplica por vez, **derrubar a antiga antes de subir a nova** (`stop-first`), rollback automático se não ficar saudável em 60 s |
@@ -100,6 +102,7 @@ Cada segredo tem três nomes ao longo do caminho:
 - Tempo de partida do Spring Boot em `t3.small`: esperam-se 40 a 90 s, por isso o período de partida da verificação de saúde é longo (90 s).
 - O backend **não deve depender** de o microsserviço estar de pé para iniciar ou para ficar saudável (a verificação de saúde não consulta o microsserviço). Isso é o que permite a mensageria desligada.
 - Enquanto o backend não ler `MESSAGING_URL` e `MESSAGING_API_KEY`, as duas entradas são inofensivas: o Spring ignora propriedades que o código não usa.
+- Para o cache de KPIs, o backend recebe `REDIS_HOST=redis`, `REDIS_PORT=6379`, o namespace do ambiente, o TTL e a senha via `configtree`. As réplicas usam a mesma instância de Redis dentro do ambiente.
 
 ### 6.3 `rabbitmq`
 | Item | Valor |
@@ -184,6 +187,17 @@ Como o backend ainda não envia eventos, o que a infra garante desde já é o se
 | Falha do microsserviço | recomendação para o backend: tempo limite curto na chamada e **não falhar a operação principal** (por exemplo, a criação do pedido) se o aviso não puder ser enviado; registrar o erro no log. Vale também com a mensageria desligada (o nome não resolve) e com o WhatsApp ainda não pareado (6.4.1). Reentrega de eventos perdidos (fila no backend ou tabela de eventos) é decisão da aplicação e **está fora do escopo da infra**. Limitação registrada: um evento enviado enquanto o microsserviço está fora do ar se perde, porque o RabbitMQ só protege o que já entrou no microsserviço |
 - **Tarefa fora da infra:** implementar o envio de eventos no backend e o recebimento no microsserviço.
 
+### 6.6 `redis` (cache das KPIs)
+
+| Item | Valor |
+|---|---|
+| Imagem e posicionamento | `redis:8.8-alpine`, uma réplica em qualquer nó com `tier=app` |
+| Rede | `tnf-app_cache`, apelido `redis`, porta interna `6379` |
+| Configuração | senha do Docker Secret `tnf_redis_password`, `maxmemory 100mb`, `allkeys-lru` |
+| Persistência | RDB e AOF desativados, `/data` em `tmpfs` |
+| Saúde | `redis-cli ping` autenticado deve responder `PONG` |
+| Memória | 256 MiB de limite, 128 MiB de reserva |
+
 ## 7. Política geral dos serviços (*Decidido*)
 - Reinício: `condition: any`, espera de 5 s entre tentativas, sem limite de tentativas (o ambiente é de curta duração e o Swarm deve insistir).
 - Logs: driver `json-file` com rotação (configurada no daemon em 04). Para o Fluent Bit saber de qual serviço veio cada linha, o daemon inclui nos logs os rótulos `com.docker.swarm.service.name` e `com.docker.stack.namespace` (04, seção 5, passo 2).
@@ -197,6 +211,7 @@ Como o backend ainda não envia eventos, o que a infra garante desde já é o se
 | prod (3 nós app) | 768 MB | 512 MB (só `app-1`) | desligada até a E8; depois, a definir (**sempre no `app-1`**, 6.4) | ~400 MB | folgado fora do `app-1`; o `app-1` fica como o dev se o Swarm também colocar ali uma réplica do backend |
 - Em dev tudo cai no `app-1`. Se faltar memória, a saída é aumentar `app_instance_type` para `t3.medium` (variável), sem mudar o desenho. Será medido na primeira subida (09, E6) e de novo na E8, com a mensageria ligada.
 - Como a mensageria fica sempre no `app-1` (6.4), é nesse nó que a medição da E8 importa.
+- Some a reserva de 128 MiB do Redis ao nó `app` onde ele for agendado. Em `dev` é o `app-1`.
 
 ## 9. Mudanças em outros specs (aplicadas na consolidação de 09/10/2026)
 | Spec | Mudança |
@@ -210,7 +225,7 @@ Como o backend ainda não envia eventos, o que a infra garante desde já é o se
 | 09 | (10/10/2026, item 19) E4a (rótulos), E8 (pareamento, R17, Q23), pré-requisito, riscos e I9 |
 
 ## 10. Critérios de aceite
-"Todas as réplicas" significa as dos **serviços ligados**; com a mensageria desligada, `tnf-app` tem só o `backend-som`.
+"Todas as réplicas" significa as dos **serviços ligados**. Com a mensageria desligada, a `tnf-app` roda `backend-som` e `redis`.
 | # | Cenário | Esperado |
 |---|---|---|
 | R1 | Subida do zero | as três stacks ficam com todas as réplicas dos serviços ligados em execução, na ordem RabbitMQ, app, web |

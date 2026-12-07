@@ -103,3 +103,8 @@ output "alb_dns_name" {
   description = "Nome DNS do ALB: o sistema responde em http://<nome> (RF-11)."
   value       = module.alb.dns_name
 }
+
+output "grafana_url" {
+  description = "URL do Grafana no mesmo ALB do sistema."
+  value       = module.alb.grafana_url
+}
