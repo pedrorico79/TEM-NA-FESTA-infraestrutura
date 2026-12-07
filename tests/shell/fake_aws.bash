@@ -158,14 +158,16 @@ session_json() {
 
 # env_ready <env>: status no bucket de artefatos de um ambiente pronto (04, seção 8).
 env_ready() {
-  local b="$FIX/s3/tnf-$1-artifacts-000000000000-us-east-1/status"
-  mkdir -p "$b/nodes"
+  local b="$FIX/s3/tnf-$1-artifacts-000000000000-us-east-1"
+  mkdir -p "$b/status/nodes"
+  printf '%s\n' hash-atual >"$b/READY"
   local h
   for h in app-1 web-1; do
-    echo '{"state":"joined","step":"fim"}' >"$b/nodes/tem-na-festa-$1-$h.json"
+    echo '{"state":"joined","step":"fim"}' >"$b/status/nodes/tem-na-festa-$1-$h.json"
   done
-  echo '{"state":"ready","step":"fim"}' >"$b/nodes/tem-na-festa-$1-bastion.json"
-  echo '{"state":"ready","message":"todos os nós esperados estão Ready e rotulados"}' >"$b/converge.json"
+  echo '{"state":"ready","step":"fim"}' >"$b/status/nodes/tem-na-festa-$1-bastion.json"
+  jq -n '{state: "ready", manifest_hash: "hash-atual", message: "todos os nós esperados estão Ready e rotulados",
+    services: {redis: {state: "ok", desired: 1, running: 1, image: "redis:teste"}}}' >"$b/status/converge.json"
 }
 
 STATE_BUCKET="tnf-tfstate-000000000000-us-east-1"

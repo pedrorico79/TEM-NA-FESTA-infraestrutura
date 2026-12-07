@@ -53,6 +53,14 @@ aws ssm get-parameter --name /tnf/dev/secrets/grafana_admin_password --with-decr
 
 Use `/tnf/prod/secrets/grafana_admin_password` para prod. O volume de dados do Grafana fica no último nó `app`; ao destruir o ambiente, o volume local é removido. Os dashboards podem ser reconstruídos pelos JSONs versionados.
 
+### Cache das KPIs
+
+Cada ambiente roda um Redis na stack `tnf-app`. O backend usa `redis:6379` pela rede privada do Swarm. O Terraform gera a senha e o convergente a entrega como Docker Secret. O cache das KPIs tem TTL de 30 segundos.
+
+Em `dev`, rode `./infra up dev` e confirme que o Redis está `1/1` em `./infra status dev` antes de publicar o backend com cache. Consulte as KPIs duas vezes dentro do TTL e altere um pedido ou pagamento para verificar a invalidação.
+
+Em ambientes já ativos, após o Terraform publicar os artefatos, atualize `/usr/local/sbin/tnf-converge` em cada manager com a versão de `node/converge.sh` do bucket de artefatos.
+
 ### Mensageria e o token da Whapi
 
 A mensageria está ligada nos dois ambientes (`service_replicas.messaging = 1`). Ela precisa do token da Whapi, que fica só na sua máquina:

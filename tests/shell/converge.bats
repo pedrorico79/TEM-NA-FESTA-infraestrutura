@@ -65,6 +65,7 @@ case "$1 $2" in
       tnf-rabbitmq) set_img tnf-rabbitmq_rabbitmq rabbitmq:4.1.4 ;;
       tnf-app)
         set_img tnf-app_backend-som "$IMAGE_BACKEND"
+        set_img tnf-app_redis redis:teste
         [[ "$*" == *app-messaging.yml* ]] && set_img tnf-app_messaging "$IMAGE_MESSAGING" ;;
       tnf-web) set_img tnf-web_frontend "$IMAGE_FRONTEND" ;;
     esac ;;
@@ -180,7 +181,8 @@ state() { jq -r .state "$W/converge.json"; }
 }
 
 @test "com réplicas subindo, o estado é waiting nomeando os serviços; a mensageria aparece como off" {
-  printf 'tnf-rabbitmq_rabbitmq 1/1\ntnf-app_backend-som 0/1\ntnf-web_frontend 1/1\n' >"$W/services"
+  all_running
+  sed -i 's/tnf-app_backend-som 1\/1/tnf-app_backend-som 0\/1/' "$W/services"
   converge
   [ "$(state)" = waiting ]
   [[ "$(jq -r .message "$W/converge.json")" == *"backend (0/1)"* ]]
@@ -189,10 +191,24 @@ state() { jq -r .state "$W/converge.json"; }
 }
 
 @test "com todas as réplicas, o estado é ready e cada serviço ligado está ok" {
-  printf 'tnf-rabbitmq_rabbitmq 1/1\ntnf-app_backend-som 1/1\ntnf-web_frontend 1/1\n' >"$W/services"
+  all_running
   converge
   [ "$(state)" = ready ]
-  [ "$(jq -r '[.services[] | .state] | join(" ")' "$W/converge.json")" = "ok ok ok off" ]
+  [ "$(jq -r '[.services[] | .state] | join(" ")' "$W/converge.json")" = "ok ok ok ok off" ]
+}
+
+@test "Redis sem réplica em execução mantém a convergência em waiting" {
+  all_running
+  sed -i '/^tnf-app_redis /d' "$W/services"
+  converge
+  [ "$(state)" = waiting ]
+  [[ "$(jq -r .message "$W/converge.json")" == *"redis (0/1)"* ]]
+  jq -e '.services.redis | .state == "starting" and .running == 0 and .desired == 1' "$W/converge.json"
+
+  all_running
+  converge
+  [ "$(state)" = ready ]
+  jq -e '.services.redis | .state == "ok" and .running == 1 and .desired == 1' "$W/converge.json"
 }
 
 @test "banco ainda não pronto: nada é implantado e o estado diz o motivo" {
@@ -230,7 +246,7 @@ state() { jq -r .state "$W/converge.json"; }
 
 # --- E7: deploy contínuo (07, seção 5.2) -------------------------------------------
 
-all_running() { printf 'tnf-rabbitmq_rabbitmq 1/1\ntnf-app_backend-som 1/1\ntnf-web_frontend 1/1\n' >"$W/services"; }
+all_running() { printf 'tnf-rabbitmq_rabbitmq 1/1\ntnf-app_redis 1/1\ntnf-app_backend-som 1/1\ntnf-web_frontend 1/1\n' >"$W/services"; }
 
 @test "S8: a etiqueta do backend passa a outro digest e só o backend muda de imagem" {
   all_running
@@ -290,7 +306,8 @@ bad_backend_rolled_back() {
 }
 
 @test "C13, S11: ambiente novo com imagem ruim: passados 10 min sem réplicas, failed_tag e degraded, sem mexer no frontend" {
-  printf 'tnf-rabbitmq_rabbitmq 1/1\ntnf-app_backend-som 0/1\ntnf-web_frontend 1/1\n' >"$W/services"
+  all_running
+  sed -i 's/tnf-app_backend-som 1\/1/tnf-app_backend-som 0\/1/' "$W/services"
   converge
   [ "$(state)" = waiting ]
   echo $(($(date +%s) - 700)) >"$W/work/since.backend"
@@ -303,7 +320,8 @@ bad_backend_rolled_back() {
 }
 
 @test "o prazo de 10 min recomeça quando a imagem do serviço muda" {
-  printf 'tnf-rabbitmq_rabbitmq 1/1\ntnf-app_backend-som 0/1\ntnf-web_frontend 1/1\n' >"$W/services"
+  all_running
+  sed -i 's/tnf-app_backend-som 1\/1/tnf-app_backend-som 0\/1/' "$W/services"
   converge
   echo $(($(date +%s) - 700)) >"$W/work/since.backend"
   echo sha256:backend-v2 >"$W/digest.tnf-backend"
