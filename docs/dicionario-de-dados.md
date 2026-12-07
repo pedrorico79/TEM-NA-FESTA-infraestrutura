@@ -27,6 +27,8 @@ Uma linha por produto com dados suficientes no Trends. As colunas mensais `AAAA-
 | `produto_nome` | Nome do produto | texto | 100 | sim | Nome do produto não deletado, sem espaços nas pontas | Bolo de pote | Nome cadastrado no sistema | | interna |
 | `termo_trends` | Termo consultado | texto | 100 | sim | Nome cadastrado; para `Cento de <doce>` sem dados, usa o termo alternativo escolhido pelo maior interesse relativo médio | Beijinho | Termo do Google Trends que gerou a série | | interna |
 | `preco_venda` | Preço cadastrado | decimal | 10,2 | não | Numérico quando fornecido; pode ser nulo | 12.50 | Preço informado pela API | | interna |
+| `produto_ativo` | Situação no catálogo | booleano | — | sim | `true` ou `false`, como devolvido pelo backend | true | Indica se o produto está ativo no sistema | | interna |
+| `termo_referencia` | Referências comuns | texto | 100 | sim | Conjunto de termos comparadores usados nos lotes do Trends | Brigadeiro + Brownie | Termos de referência que tornam os lotes comparáveis | | pública |
 | `data_coleta` | Data da coleta | data | 10 | sim | `YYYY-MM-DD`, fuso de São Paulo | 2026-11-19 | Data de execução; vira a partição `data_coleta` no bronze | | interna |
 | `AAAA-MM` (12 colunas) | Popularidade mensal | decimal | 5,2 | não | Índice de 0 a 100; célula vazia se não houver observação no mês | 44.0 | Média mensal do Google Trends | | pública |
 | `popularidade_media` | Média do período | decimal | 5,2 | sim | Média dos valores mensais disponíveis, 0 a 100 | 31.4 | Média da popularidade mensal | | pública |
@@ -35,6 +37,8 @@ Uma linha por produto com dados suficientes no Trends. As colunas mensais `AAAA-
 | `fator_sazonalidade` | Sazonalidade | decimal | variável, 2 casas | sim | `popularidade_pico / popularidade_media`, arredondado a duas casas | 3.18 | Pico dividido pela média | | pública |
 | `tipo_feriado_pico` | Classificação do pico | texto | 30 | sim | Atualmente fixo como `Sazonalidade Comercial` | Sazonalidade Comercial | Tipo do evento associado | | pública |
 | `evento_associado` | Evento do calendário | texto | 60 | sim | Um dos 12 eventos do calendário comercial (abaixo), definido pelo `mes_pico` | Festas de Fim de Ano / Natal | Evento associado ao mês do pico | | pública |
+| `interesse_relativo_referencia_media` | Interesse relativo médio | decimal | 8,2 | sim | Média mensal de produto ÷ média geométrica das referências × 100 | 179.77 | Índice comparável entre lotes; ordena o arquivo | | pública |
+| `interesse_relativo_referencia_pico` | Interesse relativo no pico | decimal | 8,2 | sim | Máximo mensal do mesmo índice | 312.50 | Maior interesse relativo do período | | pública |
 
 ### `resumo.jsonl`
 
@@ -151,9 +155,36 @@ Inventário completo de produtos não deletados, incluindo ativos e inativos; pa
 | `produto_ativo` | boolean | sim | Estado do produto no sistema |
 | `preco_venda` | double | não | Preço cadastrado |
 
-### `tnf_bronze.monitoramento_execucoes` e `tnf_bronze.monitoramento_eventos`
+### `tnf_bronze.monitoramento_execucoes`
 
-As tabelas usam partições `env`, `year`, `month` e `day`. `monitoramento_execucoes` guarda o ID, início/fim, status, duração, contagens da coleta e motivo da falha. `monitoramento_eventos` guarda timestamp, ID da execução, nível, etapa e mensagem dos logs da Lambda.
+Uma linha por invocação da Lambda de coleta; partições `env`, `year`, `month` e `day`. `data_coleta` aqui é uma coluna comum, não partição.
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `execucao_id` | string | sim | ID da execução (o request ID da Lambda) |
+| `inicio` | string | sim | Início da execução, ISO 8601 |
+| `fim` | string | sim | Fim da execução, ISO 8601 |
+| `status` | string | sim | `ok` ou `falha` |
+| `data_coleta` | string | sim | Data da coleta, `YYYY-MM-DD` |
+| `produtos_catalogo` | int | sim | Produtos não deletados lidos do backend |
+| `produtos_ativos` | int | sim | Quantos estavam ativos |
+| `produtos_inativos` | int | sim | Quantos estavam inativos |
+| `produtos_com_dados` | int | sim | Produtos com série suficiente no Trends |
+| `rejeicoes` | int | sim | Linhas gravadas em `rejeicoes.jsonl` |
+| `duracao_segundos` | double | sim | Duração da execução |
+| `motivo` | string | não | Motivo da falha; vazio quando `ok` |
+
+### `tnf_bronze.monitoramento_eventos`
+
+Eventos de log emitidos durante cada execução; partições `env`, `year`, `month` e `day`.
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `timestamp` | string | sim | Momento do evento, ISO 8601 |
+| `execucao_id` | string | sim | Liga o evento à linha de `monitoramento_execucoes` |
+| `nivel` | string | sim | Nível do log (`INFO`, `WARNING`, `ERROR`) |
+| `etapa` | string | sim | Etapa da coleta que emitiu o evento |
+| `mensagem` | string | sim | Texto do evento, sem credenciais |
 
 ### `tnf_bronze.tendencias_produtos_rejeicoes`
 

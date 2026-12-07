@@ -27,6 +27,10 @@ services:
       SPRING_RABBITMQ_HOST: rabbitmq
       SPRING_RABBITMQ_USERNAME: "$${RABBITMQ_USER}"
       SPRING_RABBITMQ_PASSWORD: "$${RABBITMQ_PASSWORD}"
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      CACHE_NAMESPACE: ${CACHE_NAMESPACE}
+      CACHE_TTL_SECONDS: "${CACHE_TTL_SECONDS}"
       JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=70"
     secrets:
       - source: tnf_db_password
@@ -39,10 +43,13 @@ services:
         target: RABBITMQ_USER
       - source: tnf_rabbitmq_password
         target: RABBITMQ_PASSWORD
+      - source: tnf_redis_password
+        target: REDIS_PASSWORD
     networks:
       tnf-net:
         aliases:
           - backend-som
+      cache: {}
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/api/v1/health || curl -fsS -o /dev/null http://127.0.0.1:8080/api/v1/health"]
       interval: 15s
@@ -72,9 +79,59 @@ services:
         reservations:
           memory: 512M
 
+  redis:
+    image: redis:8.8-alpine
+    # A senha gerada pelo Terraform é alfanumérica. A configuração fica em
+    # memória, com leitura restrita ao usuário do Redis.
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        password="$$(cat /run/secrets/redis_password)"
+        test -n "$$password"
+        umask 077
+        printf 'requirepass %s\nsave ""\nappendonly no\nmaxmemory 100mb\nmaxmemory-policy allkeys-lru\n' "$$password" > /data/redis.conf
+        chown redis:redis /data/redis.conf
+        exec docker-entrypoint.sh redis-server /data/redis.conf
+    volumes:
+      - type: tmpfs
+        target: /data
+    secrets:
+      - source: tnf_redis_password
+        target: redis_password
+    networks:
+      cache:
+        aliases:
+          - redis
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - 'test "$$(REDISCLI_AUTH="$$(cat /run/secrets/redis_password)" redis-cli ping)" = PONG'
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.labels.tier == app
+      restart_policy:
+        condition: any
+        delay: 5s
+      resources:
+        limits:
+          memory: 256M
+        reservations:
+          memory: 128M
+
 networks:
   tnf-net:
     external: true
+  cache:
+    driver: overlay
+    internal: true
+    driver_opts:
+      encrypted: "true"
 
 secrets:
   tnf_db_password:
@@ -86,4 +143,6 @@ secrets:
   tnf_rabbitmq_user:
     external: true
   tnf_rabbitmq_password:
+    external: true
+  tnf_redis_password:
     external: true
