@@ -18,9 +18,11 @@ run "D3_tabelas_e_projecao" {
   assert {
     condition = sort(keys(aws_glue_catalog_table.bronze)) == sort([
       "tendencias_produtos_resumo", "tendencias_produtos_serie", "tendencias_produtos_rejeicoes",
+      "tendencias_produtos_serie_semanal", "tendencias_produtos_catalogo",
+      "monitoramento_execucoes", "monitoramento_eventos",
       "logs_docker", "logs_auth", "logs_systemd",
     ])
-    error_message = "o banco tnf_bronze tem as 6 tabelas de 10, seção 6.1 (sem as da base POF, DA8)"
+    error_message = "o banco tnf_bronze tem as 10 tabelas: as 6 de 10, seção 6.1 (sem as da base POF, DA8), mais a série semanal, o catálogo e o monitoramento da coleta"
   }
 
   assert {
@@ -52,20 +54,25 @@ run "D3_tabelas_e_projecao" {
     condition = sort([for c in aws_glue_catalog_table.bronze["tendencias_produtos_resumo"].storage_descriptor[0].columns : c.name]) == sort([
       "produto_id", "produto_nome", "preco_venda", "popularidade_media", "popularidade_pico",
       "mes_pico", "fator_sazonalidade", "tipo_feriado_pico", "evento_associado",
+      "produto_ativo", "termo_trends", "termo_referencia",
+      "interesse_relativo_referencia_media", "interesse_relativo_referencia_pico",
     ])
     error_message = "o resumo tem os campos fixos do bruto dos produtos (10, seção 5), sem repetir a partição"
   }
 
   assert {
-    condition     = join(",", sort([for c in aws_glue_catalog_table.bronze["tendencias_produtos_serie"].storage_descriptor[0].columns : c.name])) == "mes_parcial,mes_referencia,popularidade,produto_id"
-    error_message = "a série tem produto, mês de referência, popularidade e mês parcial"
+    condition     = join(",", sort([for c in aws_glue_catalog_table.bronze["tendencias_produtos_serie"].storage_descriptor[0].columns : c.name])) == "interesse_relativo_referencia,mes_parcial,mes_referencia,popularidade,produto_ativo,produto_id,termo_referencia,termo_trends"
+    error_message = "a série tem produto, termos do Trends, mês de referência, popularidade, interesse relativo e mês parcial"
   }
 
   assert {
     condition = alltrue([
-      for t in aws_glue_catalog_table.bronze : !contains([for c in t.storage_descriptor[0].columns : c.name], "data_coleta") && !contains([for c in t.storage_descriptor[0].columns : c.name], "env")
+      for t in aws_glue_catalog_table.bronze : length(setintersection(
+        [for c in t.storage_descriptor[0].columns : c.name],
+        [for k in t.partition_keys : k.name],
+      )) == 0
     ])
-    error_message = "nenhuma coluna repete uma partição (data_coleta, env)"
+    error_message = "nenhuma coluna repete uma partição da própria tabela (env, data_coleta, year, month, day)"
   }
 
   assert {

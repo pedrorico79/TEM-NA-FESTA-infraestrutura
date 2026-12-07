@@ -149,10 +149,10 @@ state() { jq -r .state "$W/converge.json"; }
   grep -q "secret create tnf_db_password" "$CALLS"
 }
 
-@test "implanta rabbitmq, app e web nessa ordem, com as imagens fixadas por digest e a mensageria fora" {
+@test "implanta rabbitmq, app, grafana e web nessa ordem, com as imagens fixadas por digest e a mensageria fora" {
   converge
   [ "$status" -eq 0 ]
-  [ "$(awk '{print $2}' "$W/deploys" | tr '\n' ' ')" = "tnf-rabbitmq tnf-app tnf-web " ]
+  [ "$(awk '{print $2}' "$W/deploys" | tr '\n' ' ')" = "tnf-rabbitmq tnf-app tnf-grafana tnf-web " ]
   grep -q "IMAGE_BACKEND=ns/tnf-backend:dev@sha256:tnf-backend IMAGE_FRONTEND=ns/tnf-frontend:dev@sha256:tnf-frontend" "$W/deploys"
   grep -q "stack deploy --detach=true --prune -c app.yml tnf-app" "$CALLS"
   run ! grep -q "app-messaging.yml" "$CALLS"
@@ -170,14 +170,14 @@ state() { jq -r .state "$W/converge.json"; }
 @test "sem mudança no conjunto, a convergência seguinte não refaz o deploy" {
   converge
   converge
-  [ "$(wc -l <"$W/deploys")" -eq 3 ]
+  [ "$(wc -l <"$W/deploys")" -eq 4 ]
 }
 
 @test "mudança de réplicas no stack.env refaz o deploy" {
   converge
   sed -i 's/^REPLICAS_FRONTEND=1/REPLICAS_FRONTEND=2/' "$W/s3/stack.env"
   converge
-  [ "$(wc -l <"$W/deploys")" -eq 6 ]
+  [ "$(wc -l <"$W/deploys")" -eq 8 ]
 }
 
 @test "com réplicas subindo, o estado é waiting nomeando os serviços; a mensageria aparece como off" {
@@ -194,7 +194,7 @@ state() { jq -r .state "$W/converge.json"; }
   all_running
   converge
   [ "$(state)" = ready ]
-  [ "$(jq -r '[.services[] | .state] | join(" ")' "$W/converge.json")" = "ok ok ok ok off" ]
+  [ "$(jq -r '[.services[] | .state] | join(" ")' "$W/converge.json")" = "ok ok ok ok off off" ]
 }
 
 @test "Redis sem réplica em execução mantém a convergência em waiting" {
@@ -234,7 +234,7 @@ state() { jq -r .state "$W/converge.json"; }
   [[ "$(jq -r .message "$W/converge.json")" == *"o docker stack deploy falhou"* ]]
   unset DEPLOY_FAIL
   converge
-  [ "$(wc -l <"$W/deploys")" -eq 5 ]
+  [ "$(wc -l <"$W/deploys")" -eq 6 ]
 }
 
 @test "SSM inacessível: nada é implantado e o estado é waiting" {

@@ -28,7 +28,7 @@ check() {
 @test "D12: dicionário, script do banco, Glue e bruto da coleta de acordo passam" {
   check
   [ "$status" -eq 0 ]
-  [[ "$output" == *"12 tabelas do banco, 6 do Glue e os 10 campos do bruto da coleta"* ]]
+  [[ "$output" == *"12 tabelas do banco, 10 do Glue e os 15 campos do bruto da coleta"* ]]
 }
 
 @test "D12: coluna a mais no script do banco é recusada" {
