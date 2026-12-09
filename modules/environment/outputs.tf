@@ -108,3 +108,8 @@ output "grafana_url" {
   description = "URL do Grafana no mesmo ALB do sistema."
   value       = module.alb.grafana_url
 }
+
+output "alexa_lambda_arn" {
+  description = "Endpoint da skill da Alexa (null com alexa_enabled = false)."
+  value       = try(module.alexa[0].lambda_arn, null)
+}

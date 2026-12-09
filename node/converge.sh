@@ -418,6 +418,12 @@ main() {
       db="failed o db-init do microsserviço terminou com erro inesperado; veja /var/log/tnf-db-init.log no líder"
     [[ "${db%% *}" == ok ]] || db="${db%% *} microsserviço: ${db#* }"
   fi
+  # Com a Alexa ligada, o usuário somente leitura dela.
+  if [[ "${db%% *}" == ok && "$(envval ALEXA_ENABLED "$WORK/stack.env")" == true ]]; then
+    db="$("$DB_INIT" "$WORK/stack.env" "$MANIFEST_HASH" alexa 2>>"$LOG")" ||
+      db="failed o db-init da Alexa terminou com erro inesperado; veja /var/log/tnf-db-init.log no líder"
+    [[ "${db%% *}" == ok ]] || db="${db%% *} alexa: ${db#* }"
+  fi
   DB_STATE="${db%% *}"
   DB_MSG="${db#* }"
   [[ "$DB_STATE" == ok ]] && DB_MSG=""

@@ -15,6 +15,8 @@ locals {
     grafana_admin_password = 32
     # Usuário tnf_notificacao do banco do microsserviço (E8).
     messaging_db_password = 32
+    # Usuário tnf_alexa (somente leitura).
+    alexa_db_password = 32
   }
 
   # Nomes de usuário não são segredos aleatórios (05, A1), mas seguem o mesmo

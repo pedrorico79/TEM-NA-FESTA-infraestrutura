@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Ollama em container, com o modelo baixado e mantido na memória.
+set -euo pipefail
+exec > >(tee -a /var/log/tnf-alexa-llm.log) 2>&1
+
+retry() {
+  for i in 1 2 3 4 5 6; do
+    if "$@"; then return 0; fi
+    sleep $((i * 10))
+  done
+  return 1
+}
+
+retry apt-get update -y
+retry env DEBIAN_FRONTEND=noninteractive apt-get install -y docker.io
+systemctl enable --now docker
+
+retry docker run -d --name ollama --restart always -p 11434:11434 \
+  -v ollama_data:/root/.ollama -e OLLAMA_KEEP_ALIVE=-1 ollama/ollama:latest || docker start ollama
+
+retry docker exec ollama ollama pull "${model}"
+# Primeira carga do modelo, para a primeira pergunta não estourar o tempo.
+retry docker exec ollama ollama run "${model}" "oi"
+echo "LLM pronta"

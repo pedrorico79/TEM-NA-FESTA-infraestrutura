@@ -1,0 +1,50 @@
+{
+  "interactionModel": {
+    "languageModel": {
+      "invocationName": "tem na festa",
+      "intents": [
+        {
+          "name": "Tem_Na_Festa",
+          "samples": [
+            "quero saber {pergunta}",
+            "me diga {pergunta}",
+            "me fale {pergunta}",
+            "me fale sobre {pergunta}",
+            "quais {pergunta}",
+            "quantos {pergunta}",
+            "o que tem na festa sobre {pergunta}",
+            "pergunta {pergunta}",
+            "você sabe {pergunta}"
+          ],
+          "slots": [
+            {
+              "name": "pergunta",
+              "type": "AMAZON.SearchQuery"
+            }
+          ]
+        },
+        {
+          "name": "AMAZON.HelpIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.StopIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.CancelIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.FallbackIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.NavigateHomeIntent",
+          "samples": []
+        }
+      ],
+      "types": []
+    }
+  }
+}
