@@ -26,13 +26,3 @@ output "ssh_private_key" {
   value       = tls_private_key.ssh.private_key_openssh
   sensitive   = true
 }
-
-output "key_name" {
-  description = "Par de chaves do ambiente."
-  value       = aws_key_pair.this.key_name
-}
-
-output "ami_id" {
-  description = "AMI Ubuntu usada nos nós."
-  value       = local.ami_id
-}

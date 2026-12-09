@@ -312,36 +312,6 @@ variable "login_limits" {
   default = {}
 }
 
-variable "alexa_enabled" {
-  description = "Ver modules/environment."
-  type        = bool
-  default     = null
-}
-
-variable "alexa_skill_id" {
-  description = "Ver modules/environment."
-  type        = string
-  default     = null
-}
-
-variable "alexa_llm_enabled" {
-  description = "Ver modules/environment."
-  type        = bool
-  default     = null
-}
-
-variable "alexa_llm_model" {
-  description = "Ver modules/environment."
-  type        = string
-  default     = null
-}
-
-variable "alexa_llm_instance_type" {
-  description = "Ver modules/environment."
-  type        = string
-  default     = null
-}
-
 module "environment" {
   source = "../../modules/environment"
 
@@ -394,11 +364,6 @@ module "environment" {
   dataset_pandas_layer_version = var.dataset_pandas_layer_version
   dataset_reserved_concurrency = var.dataset_reserved_concurrency
   dataset_secrets              = var.dataset_secrets
-  alexa_enabled                = var.alexa_enabled
-  alexa_skill_id               = var.alexa_skill_id
-  alexa_llm_enabled            = var.alexa_llm_enabled
-  alexa_llm_model              = var.alexa_llm_model
-  alexa_llm_instance_type      = var.alexa_llm_instance_type
 }
 
 output "name_prefix" {
@@ -475,9 +440,4 @@ output "grafana_url" {
 output "dataset_function_name" {
   description = "Lambda de coleta do ambiente (null sem datasets_enabled)."
   value       = module.environment.dataset_function_name
-}
-
-output "alexa_lambda_arn" {
-  description = "ARN a colar no Endpoint da skill."
-  value       = module.environment.alexa_lambda_arn
 }

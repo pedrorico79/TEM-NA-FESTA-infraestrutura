@@ -59,19 +59,6 @@ case "$PROFILE" in
     REF="$(envval MESSAGING_DB_SCHEMA_REF)"
     SCRIPT_PATH="$(envval MESSAGING_DB_SCHEMA_PATH)"
     ;;
-  alexa)
-    # Usuário somente leitura da Alexa no schema do backend. Roda depois do
-    # perfil app, então o schema já tem tabelas e nenhum script é aplicado.
-    STATUS_KEY="status/db-init-alexa.json"
-    APP_USER="$(envval ALEXA_DB_USER)"
-    APP_PRIVS="SELECT"
-    APP_SECRET="alexa_db_password"
-    VARS="db_schema_*"
-    DB_NAME="$(envval DB_NAME)"
-    REPO_URL=""
-    REF=""
-    SCRIPT_PATH=""
-    ;;
   *)
     echo "failed perfil desconhecido do db-init: $PROFILE"
     exit 0

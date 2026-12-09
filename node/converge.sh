@@ -347,13 +347,15 @@ service_status() {
   local svc name desired running image tag state table commit etiqueta now_running msg
   SERVICES_JSON="{}" PENDING_SERVICES="" FAILED_MSGS=""
   table="$(docker service ls --format '{{.Name}} {{.Replicas}}' 2>/dev/null || true)"
-  for svc in rabbitmq $APP_SERVICES; do
-    if [[ "$svc" == rabbitmq ]]; then
-      name=tnf-rabbitmq_rabbitmq desired=1
-    else
-      name="${SWARM_NAME[$svc]}"
-      desired="$(envval "REPLICAS_${ENV_KEY[$svc]}" "$WORK/stack.env")"
-    fi
+  for svc in rabbitmq redis $APP_SERVICES; do
+    case "$svc" in
+      rabbitmq) name=tnf-rabbitmq_rabbitmq desired=1 ;;
+      redis) name=tnf-app_redis desired=1 ;;
+      *)
+        name="${SWARM_NAME[$svc]}"
+        desired="$(envval "REPLICAS_${ENV_KEY[$svc]}" "$WORK/stack.env")"
+        ;;
+    esac
     image="$(docker service inspect "$name" --format '{{.Spec.TaskTemplate.ContainerSpec.Image}}' 2>/dev/null || true)"
     tag="${TAG_DIGEST[$svc]:-}"
     running="$(awk -v n="$name" '$1 == n {split($2, r, "/"); print r[1]}' <<<"$table")"
@@ -415,12 +417,6 @@ main() {
     db="$("$DB_INIT" "$WORK/stack.env" "$MANIFEST_HASH" messaging 2>>"$LOG")" ||
       db="failed o db-init do microsserviço terminou com erro inesperado; veja /var/log/tnf-db-init.log no líder"
     [[ "${db%% *}" == ok ]] || db="${db%% *} microsserviço: ${db#* }"
-  fi
-  # Com a Alexa ligada, o usuário somente leitura dela.
-  if [[ "${db%% *}" == ok && "$(envval ALEXA_ENABLED "$WORK/stack.env")" == true ]]; then
-    db="$("$DB_INIT" "$WORK/stack.env" "$MANIFEST_HASH" alexa 2>>"$LOG")" ||
-      db="failed o db-init da Alexa terminou com erro inesperado; veja /var/log/tnf-db-init.log no líder"
-    [[ "${db%% *}" == ok ]] || db="${db%% *} alexa: ${db#* }"
   fi
   DB_STATE="${db%% *}"
   DB_MSG="${db#* }"
