@@ -106,7 +106,7 @@ locals {
     subnet_cidr = local.subnet_cidrs.public[0]
   } : null
 
-  instance_count = var.web_node_count + var.app_node_count + (var.bastion_enabled ? 1 : 0) + (var.alexa_enabled && var.alexa_llm_enabled ? 1 : 0)
+  instance_count = var.web_node_count + var.app_node_count + (var.bastion_enabled ? 1 : 0)
 
   # Hostnames dos nós do Swarm (sem o bastion), web e depois app.
   expected_nodes = concat(
@@ -131,8 +131,6 @@ locals {
     for f in sort(fileset(local.grafana_assets_dir, "**")) : "${f}:${filesha256("${local.grafana_assets_dir}/${f}")}" if !endswith(f, "README.md")
   ])), 0, 12)
 
-  db_alexa_username = "tnf_alexa" # somente leitura, usado pela Lambda da Alexa
-
   restoring_from_snapshot = var.db_snapshot_identifier != null
 
   stack_env = {
@@ -151,9 +149,9 @@ locals {
     DB_ENDPOINT             = module.database.endpoint
     DB_NAME                 = var.db_name
     DB_USER                 = local.db_app_username
-    ALEXA_ENABLED           = tostring(var.alexa_enabled)
-    ALEXA_DB_USER           = local.db_alexa_username
     MESSAGING_PORT          = var.messaging_port == null ? "" : tostring(var.messaging_port)
+    CACHE_NAMESPACE         = "tnf:${var.env}"
+    CACHE_TTL_SECONDS       = "30"
     # Limites de login do backend (03, seção 3.4): sempre preenchidos.
     LOGIN_MAX_POR_CONTA    = tostring(var.login_limits.max_por_conta)
     LOGIN_MAX_POR_IP       = tostring(var.login_limits.max_por_ip)
@@ -294,31 +292,4 @@ module "alb" {
   web_instance_ids    = { for k, n in module.compute.nodes : k => n.id if startswith(k, "web-") }
   grafana_instance_id = var.grafana_replicas > 0 ? module.compute.nodes["app-${var.app_node_count}"].id : null
   grafana_enabled     = var.grafana_replicas > 0
-}
-
-module "alexa" {
-  source = "../alexa"
-  count  = var.alexa_enabled ? 1 : 0
-
-  env                       = var.env
-  name_prefix               = local.prefix
-  vpc_id                    = module.network.vpc_id
-  subnet_ids                = module.network.subnet_ids["app"]
-  rds_security_group_id     = module.security.security_group_ids["rds"]
-  bastion_security_group_id = module.security.security_group_ids["bastion"]
-  key_name                  = module.compute.key_name
-  ami_id                    = module.compute.ami_id
-  db_endpoint               = module.database.endpoint
-  db_name                   = var.db_name
-  db_user                   = local.db_alexa_username
-  db_password_param         = "${module.secrets.parameter_prefix}/alexa_db_password"
-  source_dir                = "${local.repo_root}/alexa/lambda"
-  zip_path                  = "${local.repo_root}/.infra/build/alexa-${var.env}.zip"
-  skill_id                  = var.alexa_skill_id
-  llm_enabled               = var.alexa_llm_enabled
-  llm_model                 = var.alexa_llm_model
-  llm_instance_type         = var.alexa_llm_instance_type
-
-  # A LLM precisa das rotas da NAT para baixar o modelo.
-  depends_on = [module.network, module.secrets]
 }

@@ -48,10 +48,6 @@ messaging_db_schema_ref      = "v1.0.0"
 messaging_db_schema_path     = "src/main/resources/db/migration/V1__create_initial_schema.sql"
 
 # Coleta semanal dos produtos do sistema e Google Trends.
-datasets_enabled = false
+datasets_enabled = true
 dataset_ref      = "v1.0.11"
 dataset_schedule = "cron(0 12 ? * MON *)"
-
-# Alexa (docs/alexa.md). Cole o ID da sua skill antes do infra up.
-alexa_enabled  = true
-alexa_skill_id = "amzn1.ask.skill.73d8a235-00f9-49f1-9d65-bc838dd7cefe"
