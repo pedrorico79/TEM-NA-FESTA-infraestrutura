@@ -581,6 +581,9 @@ wait_env() {
   echo
   [[ -n "$alb" ]] && echo "Sistema: http://$alb/"
   [[ -n "$grafana" ]] && echo "Grafana: $grafana"
+  local alexa
+  alexa="$(terraform -chdir="$TF_DIR" output -raw alexa_lambda_arn 2>/dev/null || true)"
+  [[ "$alexa" == arn:* ]] && echo "Alexa:   $alexa"
   if [[ "$bastion" != "-" ]]; then
     echo "Bastion: $bastion_ip"
     echo "SSH:     infra ssh $env app-1   (ou infra ssh $env para o bastion)"
