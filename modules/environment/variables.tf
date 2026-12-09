@@ -148,8 +148,8 @@ variable "ec2_instance_limit" {
   }
 
   validation {
-    condition     = var.web_node_count + var.app_node_count + (var.bastion_enabled ? 1 : 0) <= var.ec2_instance_limit
-    error_message = "A topologia excede ec2_instance_limit: web_node_count + app_node_count + bastion (${var.web_node_count} + ${var.app_node_count} + ${var.bastion_enabled ? 1 : 0}) passa de ${var.ec2_instance_limit}. Reduza os nós ou, fora do laboratório, aumente ec2_instance_limit."
+    condition     = var.web_node_count + var.app_node_count + (var.bastion_enabled ? 1 : 0) + (var.alexa_enabled && var.alexa_llm_enabled ? 1 : 0) <= var.ec2_instance_limit
+    error_message = "A topologia excede ec2_instance_limit: web_node_count + app_node_count + bastion + LLM da Alexa (${var.web_node_count} + ${var.app_node_count} + ${var.bastion_enabled ? 1 : 0} + ${var.alexa_enabled && var.alexa_llm_enabled ? 1 : 0}) passa de ${var.ec2_instance_limit}. Reduza os nós ou, fora do laboratório, aumente ec2_instance_limit."
   }
 }
 
@@ -679,4 +679,41 @@ variable "messaging_secrets" {
     condition     = var.service_replicas.messaging == 0 || try(nonsensitive(var.messaging_secrets["whapi_token"] != ""), false)
     error_message = "Com service_replicas.messaging = 1, falta whapi_token no secrets.env (crie com 'infra init-secrets')."
   }
+}
+
+# --- Alexa -----------------------------------------------------------------------
+
+variable "alexa_enabled" {
+  description = "Cria a skill da Alexa (Lambda e acesso ao banco)."
+  type        = bool
+  default     = false
+  nullable    = false
+}
+
+variable "alexa_skill_id" {
+  description = "ID da skill (amzn1.ask.skill...). Vazio: a Alexa não pode invocar a Lambda."
+  type        = string
+  default     = ""
+  nullable    = false
+}
+
+variable "alexa_llm_enabled" {
+  description = "Cria a EC2 com Ollama para perguntas livres."
+  type        = bool
+  default     = true
+  nullable    = false
+}
+
+variable "alexa_llm_model" {
+  description = "Modelo do Ollama."
+  type        = string
+  default     = "qwen2.5:1.5b"
+  nullable    = false
+}
+
+variable "alexa_llm_instance_type" {
+  description = "Tipo da EC2 da LLM."
+  type        = string
+  default     = "t3.medium"
+  nullable    = false
 }
