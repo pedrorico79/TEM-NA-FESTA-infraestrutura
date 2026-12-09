@@ -61,6 +61,10 @@ Em `dev`, rode `./infra up dev` e confirme que o Redis está `1/1` em `./infra s
 
 Em ambientes já ativos, após o Terraform publicar os artefatos, atualize `/usr/local/sbin/tnf-converge` em cada manager com a versão de `node/converge.sh` do bucket de artefatos.
 
+### Alexa
+
+Com `alexa_enabled = true`, o ambiente cria a Lambda `tnf-<env>-alexa` na VPC, o usuário `tnf_alexa` (só SELECT) no banco e, com `alexa_llm_enabled` (padrão `true`), uma EC2 privada com o Ollama. A EC2 da LLM conta no limite de 9 instâncias do laboratório: com dev e prod no ar juntos, desligue a LLM em um deles. Configuração da skill e como perguntar: [docs/alexa.md](docs/alexa.md).
+
 ### Mensageria e o token da Whapi
 
 A mensageria está ligada nos dois ambientes (`service_replicas.messaging = 1`). Ela precisa do token da Whapi, que fica só na sua máquina:
