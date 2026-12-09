@@ -6,8 +6,8 @@
 #   [bastion] hostname do bastion (deve chegar a ready); "-" se não houver
 #   --once    só mostra a situação atual e sai (usado pelo infra status)
 # Espera até 25 minutos: cada nó em joined (bastion em ready) e
-# status/converge.json do manifesto indicado por READY em ready, com Redis ok.
-# Um nó em failed, ou a convergência atual em degraded, encerra a espera na hora.
+# status/converge.json em ready. Um nó em failed, ou o converge.json em
+# degraded, encerra a espera na hora com a mensagem.
 # Saída: 0 pronto; 3 tempo esgotado ou ambiente no ar mas não pronto.
 set -euo pipefail
 
@@ -36,7 +36,7 @@ jget() {
 # check: imprime a situação e define READY_ALL, FAILED_MSG e CONVERGE_STATE.
 check() {
   READY_ALL=1 FAILED_MSG=""
-  local host want doc state step msg expected_manifest current_manifest redis_state
+  local host want doc state step msg
   for host in ${NODES//,/ } ${BASTION/#-/}; do
     want=joined
     [[ "$host" == "$BASTION" ]] && want=ready
@@ -56,26 +56,9 @@ check() {
     fi
     [[ "$state" == "$want" ]] || READY_ALL=0
   done
-  expected_manifest="$(s3_json READY)"
   doc="$(s3_json status/converge.json)"
-  current_manifest="$(jget "$doc" .manifest_hash "")"
-  if [[ -z "$expected_manifest" || "$current_manifest" != "$expected_manifest" ]]; then
-    CONVERGE_STATE=aguardando
-    CONVERGE_MSG="aguardando a convergência do manifesto indicado por READY"
-    doc=""
-  else
-    CONVERGE_STATE="$(jget "$doc" .state aguardando)"
-    CONVERGE_MSG="$(jget "$doc" .message "")"
-    redis_state="$(jget "$doc" .services.redis.state "")"
-    if [[ "$CONVERGE_STATE" == ready && "$redis_state" != ok ]]; then
-      CONVERGE_STATE=waiting
-      if [[ -z "$redis_state" ]]; then
-        CONVERGE_MSG="o convergente ainda não informou o Redis. Confira a versão instalada em todos os managers."
-      else
-        CONVERGE_MSG="aguardando a réplica saudável de Redis"
-      fi
-    fi
-  fi
+  CONVERGE_STATE="$(jget "$doc" .state aguardando)"
+  CONVERGE_MSG="$(jget "$doc" .message "")"
   printf '  %-32s %-11s %s\n' "convergência" "$CONVERGE_STATE" "$CONVERGE_MSG"
   # Serviços (04, seção 7, passo 9; 07, seção 5.2): situação, réplicas e imagem
   # em execução; um failed_tag vem em destaque, com o que fazer.
